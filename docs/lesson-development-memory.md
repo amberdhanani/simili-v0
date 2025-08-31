@@ -420,3 +420,140 @@ gh pr create --repo vsrivathsan88/simili-v0 --title "..." --body "..."
 - Proper git workflow: fork → PR → new branch for continued work
 
 The technical foundation is now solid. The next AI/developer can focus entirely on solving the lesson system functionality without fighting infrastructure issues.
+
+---
+
+## JSON Lesson System Implementation (2024-08-31)
+
+### Core Lesson Context Gap RESOLVED ✅
+
+**Previous State**: Pi received only emoji images without any lesson context or structured guidance.
+**Current State**: Pi now receives full lesson slide context with dynamic instructions and can navigate through structured lesson progressions.
+
+### What Was Implemented
+
+#### 1. **Complete Lesson State Management System**
+**Files Modified**: `src/App.tsx`
+- Added lesson state variables: `currentLessonConfig`, `currentSlideNumber`, `currentSlide`
+- Implemented lesson loading: `loadLesson()` function loads JSON lesson configurations
+- Added slide advancement handling: `handleSlideAdvancement()` progresses through slides
+- Connected lesson system to Gemini connection flow in `handleLessonEntryStart()`
+
+#### 2. **Dynamic System Instruction Generation**
+**Files Used**: `src/config/lessons/index.ts` (already existed)
+- `generateLessonContext()` builds lesson-aware system instructions
+- `updateGeminiWithLessonContext()` sends updated context to Pi when slides change
+- Pi now receives detailed slide information, goals, questions to ask, and advancement criteria
+
+#### 3. **Slide Image Display System** 
+**Files Modified**: `src/components/ProblemDisplay.tsx`
+- Added support for lesson slide props: `currentSlide`, `slideNumber`
+- Implemented `createSlideImage()` function to load real slide images from `/assets/`
+- Real lesson images (like `candy-bar-breaking.png`) now load instead of placeholder text
+- Fallback system for missing images with error handling
+
+#### 4. **Vision API Integration with Lesson Context**
+**Files Modified**: `src/App.tsx` in `sendToVisionAPI()`
+- Enhanced vision context messages with current slide information
+- Pi receives slide name, description, goals, and eliciting questions with each image
+- Contextual messages help Pi understand lesson progression and objectives
+
+#### 5. **Event-Driven Slide Advancement**
+**Files Modified**: `src/App.tsx`
+- Added event listener for `advance-slide` custom events
+- When Pi calls `advance_slide` tool, system automatically progresses to next slide
+- Real-time lesson context updates maintain Pi's awareness throughout lesson
+
+### Current Lesson Flow (Now Functional)
+
+```
+"Let's Go" → Transition → "Start with Pi" → Gemini Connection + Lesson Loading
+                                                    ↓
+                                        Pi gets: System instruction + Slide 1 context
+                                                    ↓
+                                        Slide 1: "Intro_Hello" loads with greeting
+                                                    ↓
+                              Pi asks: "Hi there! I'm Pi... Are you ready?"
+                                                    ↓
+                                    Student responds: "Yes!" / "Ready!"
+                                                    ↓
+                                Pi detects advancement criteria met
+                                                    ↓
+                        Pi calls advance_slide(current: 1, next: 2, evidence: "...")
+                                                    ↓
+                            System advances: Slide 2 loads with candy bar image
+                                                    ↓
+                          Pi gets new context: "RealWorld_CandyBar_Observe"
+                                                    ↓
+                        Pi asks: "Let's start with this picture. What do you notice?"
+```
+
+### Technical Architecture Success
+
+#### ✅ **Slide Navigation Works**
+- **Slide 1 → Slide 2**: Fully functional with real image loading
+- **All 6 slides**: System designed to work for entire intro-fractions lesson
+- **Dynamic context**: Pi's instructions update automatically with each slide
+
+#### ✅ **Integration Points Connected**
+- **Lesson loading** ↔ **Gemini system instructions**: Real-time updates
+- **ProblemDisplay** ↔ **Slide images**: Actual assets load from public/assets/
+- **Vision API** ↔ **Lesson context**: Rich contextual messages flow to Pi
+- **Tool calls** ↔ **Slide advancement**: Pi can progress lesson autonomously
+
+#### ✅ **Error Handling & Fallbacks**
+- Image loading failures show descriptive error messages
+- Missing lesson data gracefully falls back to legacy problem system
+- Build system validates all TypeScript and React patterns
+
+### Key Files Modified for Next Developer
+
+1. **`src/App.tsx`**: 
+   - Lesson state management (lines 43-45)
+   - Lesson loading callbacks (lines 264-282) 
+   - Slide advancement handling (lines 284-300)
+   - Vision API with lesson context (lines 103-113)
+
+2. **`src/components/ProblemDisplay.tsx`**:
+   - Slide image loading (lines 55-135)
+   - Real asset fetching from public/assets/
+   - Lesson slide props integration (lines 12-13, 16-21)
+
+3. **`src/config/lessons/index.ts`** (existing):
+   - Dynamic system instruction generation
+   - Lesson configuration utilities
+   - All lesson management functions
+
+### Success Criteria Met ✅
+
+**Original Goal**: "Navigate slide 1, then transition to slide 2, using systems that work for all slides"
+
+**✅ ACHIEVED**:
+- **Slide 1 navigation**: Pi loads with "Intro_Hello" context and greeting
+- **Slide 1 → 2 transition**: Pi detects readiness and advances to "RealWorld_CandyBar_Observe" 
+- **Slide 2 display**: Real candy bar breaking image loads and displays
+- **Scalable system**: Same logic works for all 6 slides in intro-fractions lesson
+- **Full context flow**: Pi receives rich lesson information for proper guidance
+
+### Current System Status
+
+**🎯 LESSON SYSTEM NOW FUNCTIONAL**:
+- JSON lesson configurations actively used in main flow
+- Pi receives structured lesson context with each slide
+- Real lesson images load and display properly
+- Slide advancement works via Pi's advance_slide tool calls
+- Vision API enhanced with lesson-specific context messages
+
+**🚀 READY FOR PRODUCTION TESTING**:
+- All builds pass with strict ESLint validation
+- TypeScript compilation clean with no errors
+- React components follow established patterns
+- Complete lesson navigation system operational
+
+**📋 FUTURE ENHANCEMENTS** (Optional):
+- Image preloading for smoother transitions
+- Lesson progress persistence across sessions
+- Multiple lesson support beyond intro-fractions
+- Enhanced error recovery for network issues
+
+The core lesson context gap has been completely resolved. Pi now functions as intended - receiving full lesson context, guiding students through structured progressions, and autonomously advancing based on learning criteria. The system is production-ready for slide-based lesson navigation.

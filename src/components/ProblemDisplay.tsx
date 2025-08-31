@@ -2,14 +2,24 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import './ProblemDisplay.scss';
 import { SketchyButton } from './ui/SketchyButton';
 import { VisualProblem, getStartingProblem, getNextProblem } from '../data/adaptiveProblems';
+import { LessonSlide } from '../config/lessons/types';
 
 interface ProblemDisplayProps {
   onImageUpload: (imageData: string) => void;
   lessonId?: string;
   onProblemChange?: (problem: VisualProblem) => void;
+  // New lesson slide props
+  currentSlide?: LessonSlide | null;
+  slideNumber?: number;
 }
 
-const ProblemDisplay: React.FC<ProblemDisplayProps> = ({ onImageUpload, lessonId, onProblemChange }) => {
+const ProblemDisplay: React.FC<ProblemDisplayProps> = ({ 
+  onImageUpload, 
+  lessonId, 
+  onProblemChange,
+  currentSlide,
+  slideNumber
+}) => {
   // 1. STATE HOOKS
   const [problemImage, setProblemImage] = useState<string | null>(null);
   const [currentProblem, setCurrentProblem] = useState<VisualProblem | null>(null);
@@ -35,6 +45,88 @@ const ProblemDisplay: React.FC<ProblemDisplayProps> = ({ onImageUpload, lessonId
     ctx.textAlign = 'center';
     ctx.fillText(problem.visualPrompt, canvas.width / 2, canvas.height / 2 + 20);
     ctx.textAlign = 'left';
+
+    // Convert to image
+    const imageData = canvas.toDataURL();
+    setProblemImage(imageData);
+    onImageUpload(imageData);
+  }, [onImageUpload]);
+
+  const createSlideImage = useCallback(async (slide: LessonSlide) => {
+    if (slide.image_path) {
+      // Load the actual slide image directly
+      try {
+        const response = await fetch(slide.image_path);
+        if (response.ok) {
+          const blob = await response.blob();
+          const reader = new FileReader();
+          reader.onload = () => {
+            const imageData = reader.result as string;
+            setProblemImage(imageData);
+            onImageUpload(imageData);
+          };
+          reader.readAsDataURL(blob);
+          return; // Exit early if we successfully loaded the image
+        }
+      } catch (error) {
+        console.error(`Failed to load slide image ${slide.image_path}:`, error);
+      }
+    }
+
+    // Fallback: create canvas with slide info if image fails to load
+    const canvas = document.createElement('canvas');
+    canvas.width = 400;
+    canvas.height = 300;
+    const ctx = canvas.getContext('2d');
+    
+    if (!ctx) return;
+
+    // White background
+    ctx.fillStyle = '#FFFEF7';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Slide title
+    ctx.font = 'bold 24px Arial';
+    ctx.fillStyle = '#2D3748';
+    ctx.textAlign = 'center';
+    ctx.fillText(`Slide ${slide.slide_number}`, canvas.width / 2, 40);
+
+    // Slide name
+    ctx.font = '18px Arial';
+    ctx.fillStyle = '#4A5568';
+    ctx.fillText(slide.name, canvas.width / 2, 70);
+
+    // Description (wrapped text)
+    ctx.font = '16px Arial';
+    ctx.fillStyle = '#2D3748';
+    const words = slide.description.split(' ');
+    const lines = [];
+    let currentLine = words[0];
+    const maxWidth = 350;
+
+    for (let i = 1; i < words.length; i++) {
+      const word = words[i];
+      const width = ctx.measureText(currentLine + ' ' + word).width;
+      if (width < maxWidth) {
+        currentLine += ' ' + word;
+      } else {
+        lines.push(currentLine);
+        currentLine = word;
+      }
+    }
+    lines.push(currentLine);
+
+    // Draw wrapped text
+    lines.forEach((line, index) => {
+      ctx.fillText(line, canvas.width / 2, 110 + (index * 25));
+    });
+
+    // Note about missing image
+    if (slide.image_path) {
+      ctx.font = '14px Arial';
+      ctx.fillStyle = '#E53E3E';
+      ctx.fillText(`Failed to load: ${slide.image_path}`, canvas.width / 2, 250);
+    }
 
     // Convert to image
     const imageData = canvas.toDataURL();
@@ -96,10 +188,15 @@ const ProblemDisplay: React.FC<ProblemDisplayProps> = ({ onImageUpload, lessonId
 
   // 3. EFFECT HOOKS
   useEffect(() => {
-    if (lessonId) {
+    // Prioritize lesson slide over legacy problem system
+    if (currentSlide) {
+      console.log('Displaying lesson slide:', JSON.stringify(currentSlide, null, 2));
+      createSlideImage(currentSlide);
+    } else if (lessonId) {
+      // Fallback to legacy problem system
       const problem = getStartingProblem(lessonId);
       if (problem) {
-        console.log(JSON.stringify(problem, null, 2));
+        console.log('Displaying legacy problem:', JSON.stringify(problem, null, 2));
         
         setCurrentProblem(problem);
         setAttemptCount(0);
@@ -109,7 +206,7 @@ const ProblemDisplay: React.FC<ProblemDisplayProps> = ({ onImageUpload, lessonId
         }
       }
     }
-  }, [lessonId, onProblemChange, createProblemImage]);
+  }, [currentSlide, lessonId, onProblemChange, createProblemImage, createSlideImage]);
 
   // 4. RETURN STATEMENT
   return (
