@@ -5,6 +5,10 @@
  * Based on AI_LESSON_CONTROLLER_SYSTEM_GUIDE.md specifications
  */
 
+export interface LessonOverview {
+  lesson_goals: string;
+}
+
 export interface LessonSlide {
   id: number;
   slide_number: number;
@@ -28,6 +32,7 @@ export interface LessonSlide {
 
 export interface LessonConfig {
   lessonId: string;
+  overview: LessonOverview;
   slides: LessonSlide[];
 }
 

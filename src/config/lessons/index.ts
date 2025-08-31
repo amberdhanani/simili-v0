@@ -16,18 +16,37 @@ export async function loadLessonConfig(lessonId: string): Promise<LessonLoadResu
   try {
     // Import the lesson JSON file
     const lessonModule = await import(`./${lessonId}.json`);
-    const slides: LessonSlide[] = lessonModule.default || lessonModule;
+    const lessonData = lessonModule.default || lessonModule;
     
-    // Validate basic structure
-    if (!Array.isArray(slides) || slides.length === 0) {
+    // Validate basic structure - should be array with overview as first item
+    if (!Array.isArray(lessonData) || lessonData.length === 0) {
       return {
         success: false,
-        error: `Invalid lesson structure for ${lessonId}: expected array of slides`
+        error: `Invalid lesson structure for ${lessonId}: expected array with overview and slides`
+      };
+    }
+    
+    // Extract overview (first item) and slides (remaining items)
+    const [overviewItem, ...slideItems] = lessonData;
+    
+    // Validate overview structure
+    if (!overviewItem.overview || !overviewItem.overview.lesson_goals) {
+      return {
+        success: false,
+        error: `Invalid lesson structure for ${lessonId}: missing overview with lesson_goals`
+      };
+    }
+    
+    // Validate slides array
+    if (slideItems.length === 0) {
+      return {
+        success: false,
+        error: `Invalid lesson structure for ${lessonId}: no slides found`
       };
     }
     
     // Validate each slide has required properties
-    for (const slide of slides) {
+    for (const slide of slideItems) {
       if (!slide.slide_number || !slide.name || !slide.advance_to_next_slide_criteria) {
         return {
           success: false,
@@ -38,7 +57,8 @@ export async function loadLessonConfig(lessonId: string): Promise<LessonLoadResu
     
     const config: LessonConfig = {
       lessonId,
-      slides: slides.sort((a, b) => a.slide_number - b.slide_number) // Ensure slides are in order
+      overview: overviewItem.overview,
+      slides: slideItems.sort((a, b) => a.slide_number - b.slide_number) // Ensure slides are in order
     };
     
     return {
@@ -62,26 +82,22 @@ export async function loadLessonConfig(lessonId: string): Promise<LessonLoadResu
  * @returns string - Formatted lesson context for AI system instruction
  */
 export function generateLessonContext(lessonConfig: LessonConfig, currentSlideNumber?: number): string {
-  const { lessonId, slides } = lessonConfig;
+  const { lessonId, overview, slides } = lessonConfig;
   
   return `
+CRITICAL CONTEXT RESET:
+COMPLETELY FORGET all previous examples, food items, or mathematical content from earlier conversations.
+IGNORE any previous mentions of pizza, cookies, or unrelated food items from your training or earlier contexts.
+ONLY focus on the current lesson slide content below. Do NOT reference pizza, cookies, or any food items not specified in the current slide keywords.
+
+CRITICAL SPEAKING RULE:
+When you ask a question, STOP TALKING immediately after the question mark. Do NOT add follow-up comments, encouragement, or additional prompts. Wait for student response.
+
 LESSON-SPECIFIC CONTEXT:
 You are currently teaching the "${lessonId}" lesson.
 
-LESSON STRUCTURE:
-This lesson consists of ${slides.length} slides that must be completed sequentially:
-
-${slides.map(slide => `
-SLIDE ${slide.slide_number}: ${slide.name}
-- State Trigger: ${slide.state_trigger}
-- Description: ${slide.description}
-- Key Concepts: ${slide.keywords.join(', ')}
-- Eliciting Questions: ${slide.ai_focus.eliciting_questions || 'None specified'}
-- Potential Misconceptions: ${Array.isArray(slide.ai_focus.potential_misconceptions) 
-    ? slide.ai_focus.potential_misconceptions.join('; ') 
-    : slide.ai_focus.potential_misconceptions || 'None specified'}
-- Advance Criteria: ${slide.advance_to_next_slide_criteria}
-`).join('')}
+LESSON GOALS:
+${overview.lesson_goals}
 
 CURRENT SLIDE FOCUS:
 ${currentSlideNumber ? (() => {
@@ -89,7 +105,35 @@ ${currentSlideNumber ? (() => {
   if (!currentSlide) return `You are starting the lesson.`;
   
   return `You are currently on SLIDE ${currentSlide.slide_number}: ${currentSlide.name}
-- YOUR FOCUS: ${currentSlide.ai_focus.eliciting_questions || 'Engage with student'}
+
+${currentSlide.slide_number === 1 ? `
+OPENING SCRIPT (USE EXACTLY AS WRITTEN):
+Say ONLY this exact sentence: "${currentSlide.ai_focus.eliciting_questions}"
+IMMEDIATELY STOP TALKING after the question mark. Say nothing else.
+Do NOT add: "Let's get started", "I'm excited", or any other commentary.
+
+SILENCE REQUIREMENT:
+After asking "Are you ready to discover some really cool patterns?" you must:
+- STOP speaking completely
+- Wait in SILENCE for student to respond  
+- Do NOT prompt them further
+- Do NOT encourage or guide them to respond
+
+CRITICAL SLIDE 1 RULE:
+- You MUST wait for the student to actually SAY "ready", "yes", "let's go" or similar
+- Do NOT assume they are ready
+- Do NOT advance to slide 2 until you HEAR their voice saying they're ready
+- Only call advance_slide tool AFTER the student gives verbal confirmation
+- Stay on slide 1 until this happens - do not jump to candy bar content
+` : ''}
+
+CRITICAL SLIDE CONTEXT:
+- ONLY discuss content related to: ${currentSlide.keywords.join(', ')}
+- Current slide description: ${currentSlide.description}
+- Do NOT reference pizza, previous food examples, or unrelated mathematical scenarios
+- Focus EXCLUSIVELY on this slide's specific visual and learning objectives
+
+- YOUR FOCUS: ${currentSlide.slide_number === 1 ? 'Use the opening script above' : (currentSlide.ai_focus.eliciting_questions || 'Engage with student')}
 - ADVANCEMENT CRITERIA: ${currentSlide.advance_to_next_slide_criteria}
 - WATCH FOR: ${Array.isArray(currentSlide.ai_focus.potential_misconceptions) 
     ? currentSlide.ai_focus.potential_misconceptions.join(', ') 
@@ -159,6 +203,10 @@ export function validateLessonConfig(lessonConfig: LessonConfig): { valid: boole
   
   if (!lessonConfig.lessonId) {
     errors.push('Missing lessonId');
+  }
+  
+  if (!lessonConfig.overview || !lessonConfig.overview.lesson_goals) {
+    errors.push('Missing overview with lesson_goals');
   }
   
   if (!lessonConfig.slides || lessonConfig.slides.length === 0) {

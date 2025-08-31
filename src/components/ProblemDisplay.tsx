@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import './ProblemDisplay.scss';
 import { SketchyButton } from './ui/SketchyButton';
-import { VisualProblem, getStartingProblem, getNextProblem } from '../data/adaptiveProblems';
+import { VisualProblem, getNextProblem } from '../data/adaptiveProblems';
 import { LessonSlide } from '../config/lessons/types';
 
 interface ProblemDisplayProps {
@@ -11,6 +11,7 @@ interface ProblemDisplayProps {
   // New lesson slide props
   currentSlide?: LessonSlide | null;
   slideNumber?: number;
+  isLessonLoading?: boolean;
 }
 
 const ProblemDisplay: React.FC<ProblemDisplayProps> = ({ 
@@ -18,7 +19,8 @@ const ProblemDisplay: React.FC<ProblemDisplayProps> = ({
   lessonId, 
   onProblemChange,
   currentSlide,
-  slideNumber
+  slideNumber,
+  isLessonLoading
 }) => {
   // 1. STATE HOOKS
   const [problemImage, setProblemImage] = useState<string | null>(null);
@@ -54,23 +56,34 @@ const ProblemDisplay: React.FC<ProblemDisplayProps> = ({
 
   const createSlideImage = useCallback(async (slide: LessonSlide) => {
     if (slide.image_path) {
+      console.log(`Attempting to load slide image: ${slide.image_path}`);
       // Load the actual slide image directly
       try {
         const response = await fetch(slide.image_path);
+        console.log(`Fetch response status: ${response.status} ${response.statusText}`);
         if (response.ok) {
           const blob = await response.blob();
+          console.log(`Successfully loaded blob, size: ${blob.size} bytes`);
           const reader = new FileReader();
           reader.onload = () => {
             const imageData = reader.result as string;
+            console.log(`Image converted to data URL, length: ${imageData.length}`);
             setProblemImage(imageData);
             onImageUpload(imageData);
           };
+          reader.onerror = (error) => {
+            console.error(`FileReader error:`, error);
+          };
           reader.readAsDataURL(blob);
           return; // Exit early if we successfully loaded the image
+        } else {
+          console.error(`Failed to fetch image: ${response.status} ${response.statusText}`);
         }
       } catch (error) {
         console.error(`Failed to load slide image ${slide.image_path}:`, error);
       }
+    } else {
+      console.log('No image_path provided for slide');
     }
 
     // Fallback: create canvas with slide info if image fails to load
@@ -188,25 +201,20 @@ const ProblemDisplay: React.FC<ProblemDisplayProps> = ({
 
   // 3. EFFECT HOOKS
   useEffect(() => {
-    // Prioritize lesson slide over legacy problem system
+    // Only two states now: slide ready or lesson loading
     if (currentSlide) {
+      // State 1: We have a lesson slide ready to display
       console.log('Displaying lesson slide:', JSON.stringify(currentSlide, null, 2));
-      createSlideImage(currentSlide);
-    } else if (lessonId) {
-      // Fallback to legacy problem system
-      const problem = getStartingProblem(lessonId);
-      if (problem) {
-        console.log('Displaying legacy problem:', JSON.stringify(problem, null, 2));
-        
-        setCurrentProblem(problem);
-        setAttemptCount(0);
-        createProblemImage(problem);
-        if (onProblemChange) {
-          onProblemChange(problem);
-        }
-      }
+      createSlideImage(currentSlide).catch(error => {
+        console.error('Error in createSlideImage:', error);
+      });
+    } else if (isLessonLoading) {
+      // State 2: Lesson is loading, wait
+      console.log('Lesson is loading, waiting...');
+      // Don't do anything - wait for the lesson to load
     }
-  }, [currentSlide, lessonId, onProblemChange, createProblemImage, createSlideImage]);
+    // REMOVED: No more fallback to legacy system - only use lesson slides
+  }, [currentSlide, isLessonLoading, createSlideImage]);
 
   // 4. RETURN STATEMENT
   return (

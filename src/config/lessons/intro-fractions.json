@@ -1,5 +1,10 @@
 [
   {
+    "overview": {
+      "lesson_goals": "Introduce students to the fundamental concept of fractions through visual, real-world examples. Students will learn to recognize equal parts within wholes, connect visual representations to fraction notation (numerator/denominator), and identify the consistent pattern of 'parts of a whole' across different contexts like food, buildings, and objects. By the end, students should understand that fractions represent relationships between parts and wholes."
+    }
+  },
+  {
     "id": 1,
     "slide_number": 1,
     "name": "Intro_Hello",

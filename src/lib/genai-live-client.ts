@@ -190,12 +190,24 @@ export class GenAILiveClient extends EventEmitter<LiveClientEventTypes> {
   }
 
   protected async onmessage(message: LiveServerMessage) {
+    // Only log non-audio messages to avoid console spam
+    if (!message.serverContent?.modelTurn?.parts?.some(p => p.inlineData?.mimeType?.startsWith("audio/pcm"))) {
+      console.log('🤖 RECEIVED FROM GEMINI:', JSON.stringify(message, null, 2));
+    }
+    
     if (message.setupComplete) {
       this.log("server.send", "setupComplete");
       this.emit("setupcomplete");
       return;
     }
     if (message.toolCall) {
+      console.log('🔧 TOOL CALL RECEIVED:', {
+        functionCalls: message.toolCall.functionCalls?.map(fc => ({
+          name: fc.name,
+          args: fc.args,
+          id: fc.id
+        }))
+      });
       this.log("server.toolCall", message);
       this.emit("toolcall", message.toolCall);
       return;
@@ -261,7 +273,13 @@ export class GenAILiveClient extends EventEmitter<LiveClientEventTypes> {
   sendRealtimeInput(chunks: Array<{ mimeType: string; data: string }>) {
     let hasAudio = false;
     let hasVideo = false;
+    console.log('🎤 SENDING TO GEMINI - Chunks:', chunks.length, 'chunks');
     for (const ch of chunks) {
+      console.log('🎤 SENDING CHUNK:', {
+        mimeType: ch.mimeType,
+        dataLength: ch.data.length,
+        dataPreview: ch.data.substring(0, 50) + '...'
+      });
       this.session?.sendRealtimeInput({ media: ch });
       if (ch.mimeType.includes("audio")) {
         hasAudio = true;
@@ -303,6 +321,10 @@ export class GenAILiveClient extends EventEmitter<LiveClientEventTypes> {
    * send normal content parts such as { text }
    */
   send(parts: Part | Part[], turnComplete: boolean = true) {
+    console.log('📤 SENDING TEXT TO GEMINI:', {
+      parts: Array.isArray(parts) ? parts : [parts],
+      turnComplete,
+    });
     this.session?.sendClientContent({ turns: parts, turnComplete });
     this.log(`client.send`, {
       turns: Array.isArray(parts) ? parts : [parts],
