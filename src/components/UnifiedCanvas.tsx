@@ -18,6 +18,7 @@ interface UnifiedCanvasProps {
   onColorChange?: (color: string) => void;
   onClear?: () => void;
   onAddManipulative?: (type: 'fraction-bar' | 'number-line' | 'area-model' | 'array-grid' | 'fraction-circles' | 'visual-number-line') => void;
+  clearTrigger?: number;
 }
 
 interface Manipulative {
@@ -37,7 +38,8 @@ const UnifiedCanvas: React.FC<UnifiedCanvasProps> = ({
   onToolChange,
   onColorChange,
   onClear,
-  onAddManipulative
+  onAddManipulative,
+  clearTrigger
 }) => {
   const [manipulatives, setManipulatives] = useState<Manipulative[]>([]);
   const [isDragging, setIsDragging] = useState<string | null>(null);
@@ -89,6 +91,7 @@ const UnifiedCanvas: React.FC<UnifiedCanvasProps> = ({
           currentTool={currentTool}
           currentColor={currentColor}
           strokeWidth={currentTool === 'pencil' ? 2 : 20}
+          clearTrigger={clearTrigger}
         />
       </div>
 

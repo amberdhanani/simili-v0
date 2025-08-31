@@ -362,3 +362,61 @@ Added comprehensive CSS for two-column responsive layout:
 5. Treat ESLint warnings as errors for critical patterns
 
 The codebase is now in a maintainable state with proper architecture, but the core lesson functionality gap remains the primary development priority.
+
+---
+
+## Git Workflow & Branch Management (2024-08-31)
+
+### Successful PR Submission
+
+**Branch**: `fix-max-dep-bug` → **PR**: https://github.com/vsrivathsan88/simili-v0/pull/2
+**Status**: ✅ Successfully submitted for review
+
+**PR Summary**: 
+- Enforced ESLint rules treating warnings as build errors
+- Comprehensive React component refactoring following standard patterns
+- Fixed infinite re-render loops and AudioWorkletNode race conditions
+- Restored proper two-column UI layout with CSS structure
+- Cleaned up technical debt: unused variables, imports, and orphaned references
+
+### Repository Access Setup
+
+**Issue Resolved**: Permission denied when pushing to `vsrivathsan88/simili-v0.git`
+**Solution**: Created fork at `https://github.com/amberdhanani/simili-v0.git` and updated origin remote
+
+**Critical Commands Used**:
+```bash
+git remote set-url origin https://github.com/amberdhanani/simili-v0.git
+git push -u origin fix-max-dep-bug
+gh pr create --repo vsrivathsan88/simili-v0 --title "..." --body "..."
+```
+
+### Current Development State
+
+**Current Branch**: `fix-lesson-context-gap` (created from `fix-max-dep-bug`)
+**Ready for**: Next phase of development focusing on the core lesson system gap
+
+**Repository Structure**:
+- **Upstream**: `vsrivathsan88/simili-v0` (original repository)
+- **Fork**: `amberdhanani/simili-v0` (development fork)  
+- **Origin**: Points to fork for development workflow
+- **PR Flow**: Fork → Original repo via GitHub CLI
+
+### Next Development Priority
+
+**Target**: Fix the fundamental lesson context gap where Pi receives only emoji images without problem context or instructions.
+
+**Key Implementation Areas**:
+1. **Problem Context Transmission**: Send `spokenPrompt`, `successCriteria`, and full problem data to Gemini alongside visual images
+2. **Enable onProblemChange Callback**: Connect rich problem data from ProblemDisplay back to App.tsx
+3. **Context Messages**: Include explanatory text with vision API calls so Pi understands what the images represent
+4. **Lesson JSON Integration**: Activate the existing but unused lesson configuration system
+
+**Development Guidelines Maintained**:
+- All ESLint rules now enforce as errors (exhaustive-deps, no-unused-vars, no-loop-func)
+- React components follow standard hook ordering pattern
+- useCallback wrapping for all event handlers passed to effects/children
+- `npm run build` validation before commits
+- Proper git workflow: fork → PR → new branch for continued work
+
+The technical foundation is now solid. The next AI/developer can focus entirely on solving the lesson system functionality without fighting infrastructure issues.

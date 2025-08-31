@@ -4,6 +4,7 @@ import { useLiveAPIContext } from './contexts/LiveAPIContext';
 import { PI_SYSTEM_INSTRUCTION, piToolDeclarations } from './config/piTutor';
 import { VoiceInput } from './components/VoiceInput';
 import UnifiedCanvas from './components/UnifiedCanvas';
+import MinimalToolbar from './components/MinimalToolbar';
 import ProblemDisplay from './components/ProblemDisplay';
 import TeacherPanel from './components/TeacherPanel';
 import VoicePermissionModal from './components/VoicePermissionModal';
@@ -34,6 +35,7 @@ function SimiliApp() {
   const [currentTool, setCurrentTool] = useState<'pencil' | 'eraser' | 'text'>('pencil');
   const [currentColor, setCurrentColor] = useState('#2D3748');
   const [showLessonEntry, setShowLessonEntry] = useState(false);
+  const [clearTrigger, setClearTrigger] = useState(0);
 
   // 2. CUSTOM HOOKS
   const { connectWithRetry, reset } = useConnectionRetry(
@@ -212,8 +214,7 @@ function SimiliApp() {
   }, []);
 
   const handleClear = useCallback(() => {
-    // This will be handled by the UnifiedCanvas component
-    console.log('Clear requested');
+    setClearTrigger(prev => prev + 1);
   }, []);
 
   const handleLessonEntryStart = useCallback(async () => {
@@ -450,6 +451,16 @@ function SimiliApp() {
 
         {/* Main Canvas Area */}
         <div className="canvas-area">
+          {/* Drawing Toolbar */}
+          <MinimalToolbar
+            currentTool={currentTool}
+            currentColor={currentColor}
+            onToolChange={handleToolChange}
+            onColorChange={(color) => setCurrentColor(color)}
+            onClear={handleClear}
+            onSendToPi={handleManualSendToPi}
+          />
+          
           <UnifiedCanvas 
             onCanvasChange={handleCanvasChange}
             problemImage={problemImage}
@@ -459,6 +470,7 @@ function SimiliApp() {
             onToolChange={handleToolChange}
             onColorChange={(color) => setCurrentColor(color)}
             onClear={handleClear}
+            clearTrigger={clearTrigger}
           />
           
           {/* Voice Input Component */}

@@ -65,6 +65,7 @@ interface EnhancedCanvasProps {
   currentTool: string;
   currentColor: string;
   strokeWidth: number;
+  clearTrigger?: number;
 }
 
 const EnhancedCanvas: React.FC<EnhancedCanvasProps> = ({
@@ -74,7 +75,8 @@ const EnhancedCanvas: React.FC<EnhancedCanvasProps> = ({
   background = 'graph',
   currentTool,
   currentColor,
-  strokeWidth
+  strokeWidth,
+  clearTrigger
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const contextRef = useRef<CanvasRenderingContext2D | null>(null);
@@ -152,6 +154,14 @@ const EnhancedCanvas: React.FC<EnhancedCanvasProps> = ({
   useEffect(() => {
     redrawCanvas();
   }, [redrawCanvas]);
+
+  // Clear canvas when clearTrigger changes
+  useEffect(() => {
+    if (clearTrigger !== undefined && clearTrigger > 0) {
+      setStrokes([]);
+      setTextElements([]);
+    }
+  }, [clearTrigger]);
 
 
 
