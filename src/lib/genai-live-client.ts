@@ -229,6 +229,13 @@ export class GenAILiveClient extends EventEmitter<LiveClientEventTypes> {
       }
       if ("turnComplete" in serverContent) {
         this.log("server.content", "turnComplete");
+        // Log when Pi completes a turn without tool calls
+        if (message.usageMetadata) {
+          const responseTokens = message.usageMetadata.responseTokenCount || 0;
+          if (responseTokens > 0 && responseTokens < 50) {
+            console.log('⚠️  PI RESPONDED WITHOUT TOOL CALL - tokens:', responseTokens);
+          }
+        }
         this.emit("turncomplete");
       }
 
@@ -243,7 +250,14 @@ export class GenAILiveClient extends EventEmitter<LiveClientEventTypes> {
 
         // strip the audio parts out of the modelTurn
         const otherParts = difference(parts, audioParts);
-        // console.log("otherParts", otherParts);
+        
+        // Log non-audio parts to see what Pi is "thinking"
+        if (otherParts.length > 0) {
+          const textParts = otherParts.filter(p => p.text && p.text.trim());
+          if (textParts.length > 0) {
+            console.log('💭 PI TEXT RESPONSE:', textParts.map(p => p.text).join(' '));
+          }
+        }
 
         base64s.forEach((b64) => {
           if (b64) {
@@ -273,13 +287,7 @@ export class GenAILiveClient extends EventEmitter<LiveClientEventTypes> {
   sendRealtimeInput(chunks: Array<{ mimeType: string; data: string }>) {
     let hasAudio = false;
     let hasVideo = false;
-    console.log('🎤 SENDING TO GEMINI - Chunks:', chunks.length, 'chunks');
     for (const ch of chunks) {
-      console.log('🎤 SENDING CHUNK:', {
-        mimeType: ch.mimeType,
-        dataLength: ch.data.length,
-        dataPreview: ch.data.substring(0, 50) + '...'
-      });
       this.session?.sendRealtimeInput({ media: ch });
       if (ch.mimeType.includes("audio")) {
         hasAudio = true;

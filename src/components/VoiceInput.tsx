@@ -43,22 +43,13 @@ export function VoiceInput() {
 
   const onVolume = useCallback((vol: number) => {
     currentVolumeRef.current = vol;
-    // Debug: Log significant volume changes
-    if (vol > 0.005) {
-      console.log('🔊 Volume detected:', vol.toFixed(4));
-    }
   }, []);
 
   useEffect(() => {
     const onData = (base64: string) => {
       const currentVolume = currentVolumeRef.current;
-      // Debug: Log audio data reception and volume check
-      if (base64.length > 0) {
-        console.log('🎧 Audio data received, volume:', currentVolume.toFixed(4), 'threshold:', VOICE_THRESHOLD, 'connected:', connected);
-      }
       
       if (connected && currentVolume > VOICE_THRESHOLD) {
-        console.log('🎤 Voice detected, sending audio (volume:', currentVolume.toFixed(3), ')');
         client.sendRealtimeInput([
           {
             mimeType: "audio/pcm;rate=16000",
@@ -89,7 +80,7 @@ export function VoiceInput() {
         .off("volume", onVolume);
       AudioManager.getInstance().releaseClient(clientId);
     };
-  }, [connected, client, audioRecorder, onVolume]);
+  }, [connected, client, audioRecorder, onVolume, clientId]);
 
   if (!connected) return null;
 

@@ -206,6 +206,31 @@ export const toolImplementations = {
     const nextSlide = params.next_slide;
     const masteryEvidence = params.mastery_evidence;
     
+    // Validate slide numbers first
+    if (currentSlide === undefined || currentSlide === null || nextSlide === undefined || nextSlide === null || !masteryEvidence) {
+      console.error('❌ Missing required parameters for advance_slide');
+      return {
+        success: false,
+        error: 'Missing required parameters: current_slide, next_slide, and mastery_evidence are required'
+      };
+    }
+
+    if (currentSlide < 0 || nextSlide < 0) {
+      console.error('❌ Invalid slide numbers - slides must be non-negative integers');
+      return {
+        success: false,
+        error: `Invalid slide numbers: current_slide=${currentSlide}, next_slide=${nextSlide}. Slides must be non-negative integers starting from 0.`
+      };
+    }
+
+    if (nextSlide !== currentSlide + 1) {
+      console.error('❌ Invalid slide progression - slides must advance sequentially');
+      return {
+        success: false,
+        error: `Invalid slide progression: trying to advance from ${currentSlide} to ${nextSlide}. Slides must advance sequentially (${currentSlide} → ${currentSlide + 1}).`
+      };
+    }
+    
     // Validate advancement criteria
     const validation = validateAdvancementCriteria(currentSlide, masteryEvidence);
     

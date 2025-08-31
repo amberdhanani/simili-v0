@@ -54,39 +54,7 @@ const ProblemDisplay: React.FC<ProblemDisplayProps> = ({
     onImageUpload(imageData);
   }, [onImageUpload]);
 
-  const createSlideImage = useCallback(async (slide: LessonSlide) => {
-    if (slide.image_path) {
-      console.log(`Attempting to load slide image: ${slide.image_path}`);
-      // Load the actual slide image directly
-      try {
-        const response = await fetch(slide.image_path);
-        console.log(`Fetch response status: ${response.status} ${response.statusText}`);
-        if (response.ok) {
-          const blob = await response.blob();
-          console.log(`Successfully loaded blob, size: ${blob.size} bytes`);
-          const reader = new FileReader();
-          reader.onload = () => {
-            const imageData = reader.result as string;
-            console.log(`Image converted to data URL, length: ${imageData.length}`);
-            setProblemImage(imageData);
-            onImageUpload(imageData);
-          };
-          reader.onerror = (error) => {
-            console.error(`FileReader error:`, error);
-          };
-          reader.readAsDataURL(blob);
-          return; // Exit early if we successfully loaded the image
-        } else {
-          console.error(`Failed to fetch image: ${response.status} ${response.statusText}`);
-        }
-      } catch (error) {
-        console.error(`Failed to load slide image ${slide.image_path}:`, error);
-      }
-    } else {
-      console.log('No image_path provided for slide');
-    }
-
-    // Fallback: create canvas with slide info if image fails to load
+  const createFallbackImage = useCallback((slide: LessonSlide) => {
     const canvas = document.createElement('canvas');
     canvas.width = 400;
     canvas.height = 300;
@@ -136,9 +104,9 @@ const ProblemDisplay: React.FC<ProblemDisplayProps> = ({
 
     // Note about missing image
     if (slide.image_path) {
-      ctx.font = '14px Arial';
+      ctx.font = '12px Arial';
       ctx.fillStyle = '#E53E3E';
-      ctx.fillText(`Failed to load: ${slide.image_path}`, canvas.width / 2, 250);
+      ctx.fillText(`Image not available: ${slide.image_path}`, canvas.width / 2, 270);
     }
 
     // Convert to image
@@ -146,6 +114,39 @@ const ProblemDisplay: React.FC<ProblemDisplayProps> = ({
     setProblemImage(imageData);
     onImageUpload(imageData);
   }, [onImageUpload]);
+
+  const createSlideImage = useCallback(async (slide: LessonSlide) => {
+    if (slide.image_path) {
+      console.log(`Loading slide image: ${slide.image_path}`);
+      // Load the actual slide image directly
+      try {
+        const response = await fetch(slide.image_path);
+        if (response.ok) {
+          const blob = await response.blob();
+          const reader = new FileReader();
+          reader.onload = () => {
+            const imageData = reader.result as string;
+            console.log(`✅ Image loaded successfully: ${slide.image_path}`);
+            setProblemImage(imageData);
+            onImageUpload(imageData);
+          };
+          reader.onerror = (error) => {
+            console.error(`FileReader error for ${slide.image_path}:`, error);
+            createFallbackImage(slide);
+          };
+          reader.readAsDataURL(blob);
+          return; // Exit early if we successfully loaded the image
+        } else {
+          console.error(`Failed to fetch image: ${response.status} for ${slide.image_path}`);
+        }
+      } catch (error) {
+        console.error(`Failed to load slide image ${slide.image_path}:`, error);
+      }
+    }
+
+    // Fallback if no image_path or loading failed
+    createFallbackImage(slide);
+  }, [onImageUpload, createFallbackImage]);
 
   const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -204,7 +205,7 @@ const ProblemDisplay: React.FC<ProblemDisplayProps> = ({
     // Only two states now: slide ready or lesson loading
     if (currentSlide) {
       // State 1: We have a lesson slide ready to display
-      console.log('Displaying lesson slide:', JSON.stringify(currentSlide, null, 2));
+      // Displaying slide ${currentSlide.slide_number}: ${currentSlide.name}
       createSlideImage(currentSlide).catch(error => {
         console.error('Error in createSlideImage:', error);
       });

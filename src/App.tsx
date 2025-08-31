@@ -41,7 +41,7 @@ function SimiliApp() {
   
   // Lesson state management
   const [currentLessonConfig, setCurrentLessonConfig] = useState<LessonConfig | null>(null);
-  const [currentSlideNumber, setCurrentSlideNumber] = useState<number>(1);
+  const [currentSlideNumber, setCurrentSlideNumber] = useState<number>(0);
   const [currentSlide, setCurrentSlide] = useState<LessonSlide | null>(null);
   const [isLessonLoading, setIsLessonLoading] = useState<boolean>(false);
   const [hasInitialGreetingBeenSent, setHasInitialGreetingBeenSent] = useState<boolean>(false);
@@ -70,20 +70,11 @@ function SimiliApp() {
       const canvasBase64 = canvasImg.split(',')[1];
       
       if (!problemBase64 || !canvasBase64) {
-        console.log('Vision API: Invalid image data', {
-          hasProblemData: !!problemBase64,
-          hasCanvasData: !!canvasBase64,
-          problemImgStart: problemImg?.substring(0, 50),
-          canvasImgStart: canvasImg?.substring(0, 50)
-        });
+        console.log('Vision API: Invalid image data');
         return;
       }
       
-      console.log('Vision API: Sending problem and canvas images to Pi...');
-      console.log('Problem image size:', problemBase64.length, 'bytes');
-      console.log('Canvas image size:', canvasBase64.length, 'bytes');
-      console.log('Problem image type:', problemImg.split(',')[0]);
-      console.log('Canvas image type:', canvasImg.split(',')[0]);
+      console.log('🖼️  Sending images to Pi...');
       
       // Send both images with clear labels in one call
       client.sendRealtimeInput([
@@ -97,23 +88,10 @@ function SimiliApp() {
         }
       ]);
       
-      console.log('Vision API: Successfully sent both images to Pi');
-      
-      // Send contextual message with lesson slide information
-      setTimeout(() => {
-        if (client && connected) {
-          const contextMessage = currentSlide 
-            ? `Status Update: The student is now on Slide ${currentSlide.slide_number} ('${currentSlide.name}'). The latest images from their workspace are attached. Please refer to your system instructions for how to guide them.`
-            : `Here are the latest images from the student's workspace. Please refer to your system instructions for how to guide them on the current slide.`;
-            
-          client.send({ text: contextMessage });
-        }
-      }, 200);
-      
     } catch (error) {
       console.error('Error sending images to vision API:', error);
     }
-  }, [client, connected, currentSlide]);
+  }, [client, connected]);
 
   const checkMicrophonePermission = useCallback(async (): Promise<boolean> => {
     try {
@@ -175,15 +153,7 @@ function SimiliApp() {
     }
     
     setProblemImage(imageData);
-    // Only send to vision API if initial greeting has already been sent
-    // This prevents ProblemDisplay from triggering the first interaction
-    if (canvasImageData && connected && client && hasInitialGreetingBeenSent) {
-      console.log('Problem image updated after initial greeting, sending to vision API');
-      sendToVisionAPI(imageData, canvasImageData);
-    } else {
-      console.log('Problem image uploaded but waiting for initial greeting to complete');
-    }
-  }, [problemImage, canvasImageData, connected, client, hasInitialGreetingBeenSent, sendToVisionAPI]);
+  }, [problemImage]);
 
   const handleLessonSelect = useCallback((lessonId: string) => {
     console.log('Lesson selected:', lessonId);
@@ -198,10 +168,12 @@ function SimiliApp() {
     
     const lesson = lessons.find(l => l.id === lessonId);
     console.log('Found lesson:', lesson);
+    setSelectedLesson(lessonId);
     setTransitionLesson(lesson?.title || 'Math Adventures');
-    setShowTransition(true);
     setIsManualDisconnect(false);
-    console.log('Starting transition for:', lesson?.title);
+    // Skip transition and go directly to lesson entry popup
+    setShowLessonEntry(true);
+    console.log('Showing lesson entry for:', lesson?.title);
   }, []);
 
   const handleTransitionComplete = useCallback(() => {
@@ -231,6 +203,17 @@ function SimiliApp() {
     }
   }, [canvasImageData, problemImage, sendToVisionAPI]);
 
+  const triggerPiGreeting = useCallback(() => {
+    if (!client || !connected || hasInitialGreetingBeenSent) {
+      return;
+    }
+    
+    console.log('✅ TRIGGERING PI INITIAL GREETING');
+    setHasInitialGreetingBeenSent(true);
+    // Send a simple prompt to get Pi to start following the system instruction
+    client.send({ text: "Begin." });
+  }, [client, connected, hasInitialGreetingBeenSent]);
+
   const handleToolChange = useCallback((tool: 'pencil' | 'eraser' | 'text') => {
     setCurrentTool(tool);
   }, []);
@@ -240,23 +223,20 @@ function SimiliApp() {
   }, []);
 
   // Lesson management callbacks
-  const updateGeminiWithLessonContext = useCallback(async (lessonConfig: LessonConfig, slide: LessonSlide) => {
+  const updateGeminiWithLessonContext = useCallback(async (lessonConfig: LessonConfig, slide: LessonSlide, triggerVisionAfter: boolean = false) => {
     if (!client || !connected) {
       console.log('Cannot update Gemini - not connected');
       return;
     }
 
     try {
-      // Build lesson-aware system instruction
+      // Build lesson-aware system instruction - PUT LESSON CONTEXT FIRST
       const lessonContext = generateLessonContext(lessonConfig, slide.slide_number);
-      const fullInstruction = `${PI_SYSTEM_INSTRUCTION}\n\n${lessonContext}`;
+      const fullInstruction = `${lessonContext}\n\n${PI_SYSTEM_INSTRUCTION}`;
 
-      console.log(`Updating Gemini with slide ${slide.slide_number} context`);
-      console.log('🎯 LESSON CONTEXT GENERATED:');
-      console.log(lessonContext);
-      console.log('📝 Full system instruction being sent:', fullInstruction.substring(0, 500) + '...');
+      console.log(`✅ UPDATING CONTEXT: slide ${slide.slide_number}`);
+      console.log(`🔍 FULL SYSTEM INSTRUCTION BEING SENT:`, fullInstruction);
       
-      // Update the configuration with new system instruction
       await setConfig({
         systemInstruction: {
           parts: [{ text: fullInstruction }]
@@ -264,18 +244,35 @@ function SimiliApp() {
         tools: [{ functionDeclarations: piToolDeclarations }],
         responseModalities: [Modality.AUDIO]
       });
+      
+      // SEQUENTIAL FLOW: After context is updated, trigger vision API if requested
+      if (triggerVisionAfter && problemImage) {
+        // Vision trigger will happen via sendToVisionAPI
+      }
     } catch (error) {
       console.error('Error updating Gemini with lesson context:', error);
     }
-  }, [client, connected, setConfig]);
+  }, [client, connected, setConfig, problemImage]);
 
-  // Update lesson context when connection becomes active
+  // Setup lesson context when lesson loads (before connection)
   useEffect(() => {
-    if (connected && client && currentLessonConfig && currentSlide) {
-      console.log('Connection now active - updating lesson context');
-      updateGeminiWithLessonContext(currentLessonConfig, currentSlide);
+    if (currentLessonConfig && currentSlide) {
+      console.log('✅ LESSON CONTEXT SETUP COMPLETE - Setting config before connection');
+      // Build the lesson context and set it immediately, even if not connected yet
+      const lessonContext = generateLessonContext(currentLessonConfig, currentSlide.slide_number);
+      const fullInstruction = `${lessonContext}\n\n${PI_SYSTEM_INSTRUCTION}`;
+      
+      console.log(`🔍 SETTING CONFIG BEFORE CONNECTION:`, fullInstruction);
+      
+      setConfig({
+        systemInstruction: {
+          parts: [{ text: fullInstruction }]
+        },
+        tools: [{ functionDeclarations: piToolDeclarations }],
+        responseModalities: [Modality.AUDIO]
+      });
     }
-  }, [connected, client, currentLessonConfig, currentSlide, updateGeminiWithLessonContext]);
+  }, [currentLessonConfig, currentSlide, setConfig]);
 
   const loadLesson = useCallback(async (lessonId: string) => {
     console.log(`Loading lesson: ${lessonId}`);
@@ -287,47 +284,39 @@ function SimiliApp() {
       
       if (result.success && result.config) {
         setCurrentLessonConfig(result.config);
-        setCurrentSlideNumber(1);
+        setCurrentSlideNumber(0);
         const firstSlide = getFirstSlide(result.config);
         setCurrentSlide(firstSlide);
         console.log(`Lesson loaded: ${firstSlide?.name}`);
         
-        // Update Gemini with lesson context passively - AI gets instructions but doesn't speak yet
-        console.log('Lesson context check:', { connected, hasClient: !!client, hasFirstSlide: !!firstSlide });
-        if (connected && client && firstSlide) {
-          await updateGeminiWithLessonContext(result.config, firstSlide);
-          console.log('Lesson context loaded passively');
-        } else {
-          console.log('Skipping lesson context update - conditions not met');
-        }
+        // Return the config and slide so they can be used immediately
+        return { config: result.config, slide: firstSlide };
       } else {
         console.error(`Failed to load lesson ${lessonId}:`, result.error);
+        return null;
       }
     } finally {
       setIsLessonLoading(false);
     }
-  }, [connected, client, updateGeminiWithLessonContext]);
+  }, []);
 
   const handleSlideAdvancement = useCallback((slideNumber: number) => {
-    console.log(`🎬 HANDLE SLIDE ADVANCEMENT CALLED - attempting to advance to slide ${slideNumber}`);
-    
     if (!currentLessonConfig) {
-      console.error('❌ Cannot advance slide - no lesson loaded');
+      console.error('❌ No lesson config for slide advancement');
       return;
     }
 
     const nextSlide = getSlideByNumber(currentLessonConfig, slideNumber);
     if (nextSlide) {
-      console.log(`✅ SUCCESSFULLY ADVANCING: ${currentSlideNumber} -> ${slideNumber}: ${nextSlide.name}`);
+      console.log(`🎬 Advancing: ${currentSlideNumber} → ${slideNumber} (${nextSlide.name})`);
       setCurrentSlideNumber(slideNumber);
       setCurrentSlide(nextSlide);
       
-      // Update Gemini with new slide context
+      // SEQUENTIAL FLOW: Update Gemini context first, then trigger vision API
       if (connected && client) {
-        console.log('🔄 Updating Gemini with new slide context...');
-        updateGeminiWithLessonContext(currentLessonConfig, nextSlide);
+        updateGeminiWithLessonContext(currentLessonConfig, nextSlide, true);
       } else {
-        console.warn('⚠️  Cannot update Gemini context - not connected or no client');
+        console.warn('⚠️  Cannot update context - not connected');
       }
     } else {
       console.error(`❌ Slide ${slideNumber} not found in lesson`);
@@ -335,10 +324,7 @@ function SimiliApp() {
   }, [currentLessonConfig, connected, client, updateGeminiWithLessonContext, currentSlideNumber]);
 
   const handleLessonEntryStart = useCallback(async () => {
-    console.log('Starting lesson from entry popup...');
-    console.log('API Key exists:', !!process.env.REACT_APP_GEMINI_API_KEY);
-    console.log('Client exists:', !!client);
-    console.log('Connected state:', connected);
+    console.log('🚀 Starting lesson...');
     setShowLessonEntry(false);
     
     // Check mic permission and connect
@@ -346,17 +332,34 @@ function SimiliApp() {
     if (hasPermission) {
       // Permission already granted, connect directly
       try {
-        console.log('Permission already granted, attempting connection...');
+        console.log('Permission already granted, loading lesson first...');
         
-        // Add a small delay to ensure any previous connection is fully closed
-        await new Promise(resolve => setTimeout(resolve, 500));
-        await connectWithRetry();
-        console.log('Connection initiated - session will remain active until you click End Session');
-        
-        // Load lesson after successful connection
+        // Load lesson FIRST so we have the proper config before connecting
         if (selectedLesson) {
-          await loadLesson(selectedLesson);
+          const lessonData = await loadLesson(selectedLesson);
+          // Build the config directly using the returned lesson data
+          if (lessonData && lessonData.config && lessonData.slide) {
+            const lessonContext = generateLessonContext(lessonData.config, lessonData.slide.slide_number);
+            const fullInstruction = `${lessonContext}\n\n${PI_SYSTEM_INSTRUCTION}`;
+            console.log(`🔧 CONNECTING WITH CONFIG:`, fullInstruction);
+            
+            const connectConfig = {
+              systemInstruction: {
+                parts: [{ text: fullInstruction }]
+              },
+              tools: [{ functionDeclarations: piToolDeclarations }],
+              responseModalities: [Modality.AUDIO]
+            };
+            
+            // Add a small delay to ensure any previous connection is fully closed
+            await new Promise(resolve => setTimeout(resolve, 500));
+            // Connect directly with the config - no need to set state first
+            await connect(connectConfig);
+          }
+        } else {
+          await connectWithRetry();
         }
+        console.log('Connection initiated - session will remain active until you click End Session');
       } catch (error) {
         console.error('Connection failed:', error);
         if ((error as Error).message?.includes('CLOSING') || (error as Error).message?.includes('CLOSED')) {
@@ -365,11 +368,6 @@ function SimiliApp() {
           try {
             await connectWithRetry();
             console.log('Retry connection successful');
-            
-            // Load lesson after successful retry connection
-            if (selectedLesson) {
-              await loadLesson(selectedLesson);
-            }
           } catch (retryError) {
             alert('Failed to connect after multiple attempts. Please check your API key and internet connection.');
             console.error('Retry connection error:', retryError);
@@ -383,20 +381,14 @@ function SimiliApp() {
       console.log('Permission not granted, showing permission modal...');
       setShowVoicePermission(true);
     }
-  }, [client, connected, checkMicrophonePermission, connectWithRetry, selectedLesson, loadLesson]);
+  }, [checkMicrophonePermission, connectWithRetry, selectedLesson, loadLesson]);
 
   // 4. EFFECT HOOKS
   useEffect(() => {
     // Configure Pi tutor with Gemini Live model
     setModel("gemini-2.0-flash-live-001");
-    setConfig({
-      systemInstruction: {
-        parts: [{ text: PI_SYSTEM_INSTRUCTION }]
-      },
-      tools: [{ functionDeclarations: piToolDeclarations }],
-      responseModalities: [Modality.AUDIO]
-    });
-  }, [setConfig, setModel]);
+    // Don't set initial config here - let lesson context handle it
+  }, [setModel]);
 
   useEffect(() => {
     if (!client) return;
@@ -507,52 +499,33 @@ function SimiliApp() {
     };
   }, [handleSlideAdvancement]);
 
-  // Single controlled useEffect for initial interaction trigger
+  // Simple useEffect to trigger greeting when lesson starts
   useEffect(() => {
-    // Define the precise conditions for starting the conversation
-    const isReadyToStartGreeting = connected && 
-                                   currentSlide?.slide_number === 1 && 
-                                   problemImage && 
-                                   debouncedCanvasData && 
-                                   !hasInitialGreetingBeenSent;
-
-    if (isReadyToStartGreeting) {
-      console.log("All conditions met for initial interaction. Sending first vision prompt.");
-
-      // Set the flag IMMEDIATELY to prevent this block and other vision useEffect from firing again
-      setHasInitialGreetingBeenSent(true);
-
-      // This is now the single, unambiguous trigger to start the conversation
-      sendToVisionAPI(problemImage, debouncedCanvasData);
-    }
-  }, [connected, currentSlide, problemImage, debouncedCanvasData, hasInitialGreetingBeenSent, sendToVisionAPI]);
-
-  // Use effect to sync debounced canvas data (after initial greeting and NOT on slide 1)
-  useEffect(() => {
-    console.log('Canvas sync check:', {
-      hasCanvasData: !!debouncedCanvasData,
-      hasProblemImage: !!problemImage,
-      isConnected: connected,
-      hasClient: !!client,
-      hasGreetingBeenSent: hasInitialGreetingBeenSent,
-      currentSlideNumber: currentSlide?.slide_number,
-      isAfterSlide1: (currentSlide?.slide_number || 0) > 1
+    console.log('🔍 GREETING CHECK:', {
+      connected,
+      slideNumber: currentSlide?.slide_number,
+      slideName: currentSlide?.name,
+      hasGreeted: hasInitialGreetingBeenSent
     });
     
-    // This useEffect ONLY handles canvas updates on slides AFTER slide 1
-    // Slide 1 initial greeting is handled exclusively by the initial greeting useEffect
-    if (debouncedCanvasData && problemImage && connected && client && hasInitialGreetingBeenSent && (currentSlide?.slide_number || 0) > 1) {
-      console.log('📝 Canvas updated on slide', currentSlide?.slide_number, '- sending to vision API');
+    // Trigger greeting when connected, on slide 0, and haven't greeted yet
+    if (connected && currentSlide?.slide_number === 0 && !hasInitialGreetingBeenSent) {
+      console.log("✅ TRIGGERING INITIAL GREETING FOR SLIDE 0");
+      triggerPiGreeting();
+    }
+  }, [connected, currentSlide, hasInitialGreetingBeenSent, triggerPiGreeting]);
+
+  // Use effect to sync debounced canvas data (only for slides with images)
+  useEffect(() => {
+    // Only send canvas updates for slides that have images and after initial greeting
+    if (debouncedCanvasData && problemImage && connected && client && hasInitialGreetingBeenSent && (currentSlide?.slide_number || 0) > 0) {
+      console.log(`🔄 Canvas updated (slide ${currentSlide?.slide_number})`);
       
       const timeoutId = setTimeout(() => {
         sendToVisionAPI(problemImage, debouncedCanvasData);
       }, 500);
       
       return () => clearTimeout(timeoutId);
-    } else {
-      console.log('📝 Canvas sync skipped:', {
-        reason: (currentSlide?.slide_number || 0) <= 1 ? 'On slide 1 (handled by initial greeting)' : 'Missing requirements'
-      });
     }
   }, [debouncedCanvasData, problemImage, connected, client, hasInitialGreetingBeenSent, sendToVisionAPI, currentSlide]);
 

@@ -22,15 +22,18 @@ const SlideContainer: React.FC<SlideContainerProps> = ({
 
   // Use prop currentSlideNumber if provided, otherwise use initialSlideNumber
   const effectiveSlideNumber = currentSlideNumber ?? initialSlideNumber;
-
+  console.log("the effective slide number is: ", effectiveSlideNumber);
   // Update current slide when lesson config or slide number changes
   useEffect(() => {
+    console.log("Start of set config useEffect");
     if (lessonConfig) {
+      console.log("the lesson config is: ", lessonConfig);
       const slide = getSlideByNumber(lessonConfig, effectiveSlideNumber);
       setCurrentSlide(slide);
       
       // Update global lesson context for tool implementations
       if (slide) {
+        console.log('Setting lesson context with: ', slide);
         currentLessonContext.setLessonContext(
           lessonConfig.lessonId,
           slide.slide_number,

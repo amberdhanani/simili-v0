@@ -6,14 +6,14 @@
   },
   {
     "id": 1,
-    "slide_number": 1,
+    "slide_number": 0,
     "name": "Intro_Hello",
     "state_trigger": "START_SESSION_GREETING",
     "keywords": ["hello", "greeting", "start", "ready", "begin"],
     "prerequisites": [],
     "description": "Welcome slide to engage student and confirm readiness",
     "ai_focus": {
-      "eliciting_questions": "Hi there! I'm Pi, and I'm super excited to explore fractions with you today! Are you ready to discover some really cool patterns?",
+      "eliciting_questions": "Hi, I'm Pi, are you ready to get started?",
       "potential_misconceptions": "N/A",
       "goal": "Establish rapport and confirm student engagement",
       "initial_prompt_strategy": "Warm greeting with enthusiasm for the topic",
@@ -24,7 +24,7 @@
   },
   {
     "id": 2,
-    "slide_number": 2,
+    "slide_number": 1,
     "name": "RealWorld_CandyBar_Observe",
     "state_trigger": "OBSERVE_REAL_WORLD_EXAMPLE_HALVES",
     "keywords": ["candy bar", "breaking", "two pieces", "equal", "halves", "sharing"],
@@ -52,7 +52,7 @@
   },
   {
     "id": 3,
-    "slide_number": 3,
+    "slide_number": 2,
     "name": "RealWorld_Building_Count",
     "state_trigger": "OBSERVE_BUILDING_SECTIONS",
     "keywords": ["building", "floors", "sections", "six", "blue", "counting"],
@@ -88,7 +88,7 @@
   },
   {
     "id": 4,
-    "slide_number": 4,
+    "slide_number": 3,
     "name": "Building_Fraction_Notation",
     "state_trigger": "CONNECT_VISUAL_TO_NOTATION",
     "keywords": ["fraction", "one-sixth", "1/6", "part", "whole", "notation"],
@@ -120,7 +120,7 @@
   },
   {
     "id": 5,
-    "slide_number": 5,
+    "slide_number": 4,
     "name": "Cake_Equal_Parts_Explore",
     "state_trigger": "PRACTICE_EQUAL_PARTS_CONCEPT",
     "keywords": ["cake", "equal parts", "sharing", "fair", "slices"],
@@ -152,7 +152,7 @@
   },
   {
     "id": 6,
-    "slide_number": 6,
+    "slide_number": 5,
     "name": "Pattern_Summary_Celebration",
     "state_trigger": "CELEBRATE_PATTERN_DISCOVERY",
     "keywords": ["pattern", "fractions", "parts", "wholes", "discovery", "celebration"],

@@ -29,7 +29,7 @@ export type UseLiveAPIResults = {
   model: string;
   setModel: (model: string) => void;
   connected: boolean;
-  connect: () => Promise<void>;
+  connect: (overrideConfig?: LiveConnectConfig) => Promise<void>;
   disconnect: () => Promise<void>;
   volume: number;
 };
@@ -95,19 +95,35 @@ export function useLiveAPI(options: LiveClientOptions): UseLiveAPIResults {
     };
   }, [client]);
 
-  const connect = useCallback(async () => {
-    console.log('LiveAPI connect called, config:', config);
+  const connect = useCallback(async (overrideConfig?: LiveConnectConfig) => {
+    const actualConfig = overrideConfig || config;
+    console.log('LiveAPI connect called, config:', actualConfig);
     console.log('Model:', model);
-    if (!config) {
+    console.log('🔧 TOOLS BEING SENT TO GEMINI:', actualConfig?.tools);
+    
+    // Debug: Log the full tool declarations
+    if (actualConfig?.tools && actualConfig.tools[0]?.functionDeclarations) {
+      console.log('🔍 FULL FUNCTION DECLARATIONS:', JSON.stringify(actualConfig.tools[0].functionDeclarations, null, 2));
+      
+      // Check specifically for advance_slide
+      const advanceSlide = actualConfig.tools[0].functionDeclarations.find((fn: any) => fn.name === 'advance_slide');
+      if (advanceSlide) {
+        console.log('✅ ADVANCE_SLIDE TOOL FOUND:', JSON.stringify(advanceSlide, null, 2));
+      } else {
+        console.log('❌ ADVANCE_SLIDE TOOL NOT FOUND!');
+      }
+    }
+    
+    if (!actualConfig) {
       throw new Error("config has not been set");
     }
     // Check if config has required properties
-    if (!config.systemInstruction || !config.tools) {
-      console.warn('Config may be incomplete:', config);
+    if (!actualConfig.systemInstruction || !actualConfig.tools) {
+      console.warn('Config may be incomplete:', actualConfig);
     }
     client.disconnect();
     console.log('About to call client.connect...');
-    await client.connect(model, config);
+    await client.connect(model, actualConfig);
     console.log('client.connect completed');
   }, [client, config, model]);
 

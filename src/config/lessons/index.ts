@@ -47,7 +47,7 @@ export async function loadLessonConfig(lessonId: string): Promise<LessonLoadResu
     
     // Validate each slide has required properties
     for (const slide of slideItems) {
-      if (!slide.slide_number || !slide.name || !slide.advance_to_next_slide_criteria) {
+      if (slide.slide_number === undefined || slide.slide_number === null || !slide.name || !slide.advance_to_next_slide_criteria) {
         return {
           success: false,
           error: `Invalid slide structure in ${lessonId}: missing required properties`
@@ -67,6 +67,7 @@ export async function loadLessonConfig(lessonId: string): Promise<LessonLoadResu
     };
   } catch (error) {
     console.error(`Failed to load lesson ${lessonId}:`, error);
+    
     return {
       success: false,
       error: `Failed to load lesson ${lessonId}: ${error instanceof Error ? error.message : 'Unknown error'}`
@@ -82,80 +83,35 @@ export async function loadLessonConfig(lessonId: string): Promise<LessonLoadResu
  * @returns string - Formatted lesson context for AI system instruction
  */
 export function generateLessonContext(lessonConfig: LessonConfig, currentSlideNumber?: number): string {
-  const { lessonId, overview, slides } = lessonConfig;
-  
-  return `
-CRITICAL CONTEXT RESET:
-COMPLETELY FORGET all previous examples, food items, or mathematical content from earlier conversations.
-IGNORE any previous mentions of pizza, cookies, or unrelated food items from your training or earlier contexts.
-ONLY focus on the current lesson slide content below. Do NOT reference pizza, cookies, or any food items not specified in the current slide keywords.
-
-CRITICAL SPEAKING RULE:
-When you ask a question, STOP TALKING immediately after the question mark. Do NOT add follow-up comments, encouragement, or additional prompts. Wait for student response.
-
-LESSON-SPECIFIC CONTEXT:
-You are currently teaching the "${lessonId}" lesson.
-
-LESSON GOALS:
-${overview.lesson_goals}
-
-CURRENT SLIDE FOCUS:
-${currentSlideNumber ? (() => {
+  const { slides } = lessonConfig;
   const currentSlide = slides.find(s => s.slide_number === currentSlideNumber);
-  if (!currentSlide) return `You are starting the lesson.`;
   
-  return `You are currently on SLIDE ${currentSlide.slide_number}: ${currentSlide.name}
+  if (!currentSlide) return "Starting lesson...";
+  
+  if (currentSlide.slide_number === 0) {
+    console.log('🎯 SLIDE 0 CONTEXT PROVIDED TO GEMINI:', {
+      currentSlide: currentSlide.slide_number,
+      nextSlide: currentSlide.slide_number + 1,
+      criteria: currentSlide.advance_to_next_slide_criteria
+    });
+    
+    return `FIRST RESPONSE: Say exactly "${currentSlide.ai_focus.eliciting_questions}" and nothing else.
 
-${currentSlide.slide_number === 1 ? `
-OPENING SCRIPT (USE EXACTLY AS WRITTEN):
-Say ONLY this exact sentence: "${currentSlide.ai_focus.eliciting_questions}"
-IMMEDIATELY STOP TALKING after the question mark. Say nothing else.
-Do NOT add: "Let's get started", "I'm excited", or any other commentary.
+THEN: Wait for student to say yes/ready/let's go.
 
-SILENCE REQUIREMENT:
-After asking "Are you ready to discover some really cool patterns?" you must:
-- STOP speaking completely
-- Wait in SILENCE for student to respond  
-- Do NOT prompt them further
-- Do NOT encourage or guide them to respond
+WHEN student shows readiness: call advance_slide(current_slide=0, next_slide=1, mastery_evidence="Student expressed readiness")`;
+  }
+  
+  // For other slides, similar simple format
+  return `SLIDE ${currentSlide.slide_number} - ${currentSlide.name}:
 
-CRITICAL SLIDE 1 RULE:
-- You MUST wait for the student to actually SAY "ready", "yes", "let's go" or similar
-- Do NOT assume they are ready
-- Do NOT advance to slide 2 until you HEAR their voice saying they're ready
-- Only call advance_slide tool AFTER the student gives verbal confirmation
-- Stay on slide 1 until this happens - do not jump to candy bar content
-` : ''}
+Ask: "${currentSlide.ai_focus.eliciting_questions || 'Engage with student'}"
 
-CRITICAL SLIDE CONTEXT:
-- ONLY discuss content related to: ${currentSlide.keywords.join(', ')}
-- Current slide description: ${currentSlide.description}
-- Do NOT reference pizza, previous food examples, or unrelated mathematical scenarios
-- Focus EXCLUSIVELY on this slide's specific visual and learning objectives
+Wait for student to: ${currentSlide.advance_to_next_slide_criteria}
 
-- YOUR FOCUS: ${currentSlide.slide_number === 1 ? 'Use the opening script above' : (currentSlide.ai_focus.eliciting_questions || 'Engage with student')}
-- ADVANCEMENT CRITERIA: ${currentSlide.advance_to_next_slide_criteria}
-- WATCH FOR: ${Array.isArray(currentSlide.ai_focus.potential_misconceptions) 
-    ? currentSlide.ai_focus.potential_misconceptions.join(', ') 
-    : currentSlide.ai_focus.potential_misconceptions || 'No specific misconceptions'}
+When criteria met → CALL advance_slide(current_slide=${currentSlide.slide_number}, next_slide=${currentSlide.slide_number + 1}, mastery_evidence="[describe what student said/did]")
 
-CRITICAL: Listen for student responses that match "${currentSlide.advance_to_next_slide_criteria}" then IMMEDIATELY call advance_slide tool.`;
-})() : `You are starting the lesson. Begin with slide 1.`}
-
-LESSON FLOW INSTRUCTIONS:
-1. START with slide 1 and progress sequentially
-2. DO NOT advance until current slide's criteria is met
-3. Use the eliciting_questions and guidance_prompts for each slide
-4. Watch for the potential_misconceptions listed
-5. CRITICAL: When advance criteria is met, call advance_slide tool
-6. ALWAYS call advance_slide tool when moving - this updates visual display
-
-SLIDE ADVANCEMENT RULES:
-- Monitor student responses for specific evidence that meets advancement criteria
-- Collect concrete evidence before advancing (direct quotes, observations)
-- Call advance_slide tool with current_slide, next_slide, and mastery_evidence
-- Never verbally move to new slide content without calling the tool first
-`;
+Focus: ${currentSlide.description}`;
 }
 
 /**
@@ -214,11 +170,11 @@ export function validateLessonConfig(lessonConfig: LessonConfig): { valid: boole
     return { valid: false, errors };
   }
   
-  // Check for sequential slide numbers starting from 1
+  // Check for sequential slide numbers starting from 0
   const slideNumbers = lessonConfig.slides.map(s => s.slide_number).sort((a, b) => a - b);
   for (let i = 0; i < slideNumbers.length; i++) {
-    if (slideNumbers[i] !== i + 1) {
-      errors.push(`Slide numbers must be sequential starting from 1. Missing slide ${i + 1}`);
+    if (slideNumbers[i] !== i) {
+      errors.push(`Slide numbers must be sequential starting from 0. Missing slide ${i}`);
       break;
     }
   }
