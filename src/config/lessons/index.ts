@@ -99,7 +99,7 @@ export function generateLessonContext(lessonConfig: LessonConfig, currentSlideNu
 
 THEN: Wait for student to say yes/ready/let's go.
 
-WHEN student shows readiness: call advance_slide(current_slide=0, next_slide=1, mastery_evidence="Student expressed readiness")`;
+WHEN student shows readiness: use the advance_slide TOOL FUNCTION with parameters current_slide=0, next_slide=1, mastery_evidence="Student expressed readiness"`;
   }
   
   // For other slides, similar simple format
@@ -109,7 +109,7 @@ Ask: "${currentSlide.ai_focus.eliciting_questions || 'Engage with student'}"
 
 Wait for student to: ${currentSlide.advance_to_next_slide_criteria}
 
-When criteria met → CALL advance_slide(current_slide=${currentSlide.slide_number}, next_slide=${currentSlide.slide_number + 1}, mastery_evidence="[describe what student said/did]")
+When criteria met → use the advance_slide TOOL FUNCTION with parameters current_slide=${currentSlide.slide_number}, next_slide=${currentSlide.slide_number + 1}, mastery_evidence="[describe what student said/did]"
 
 Focus: ${currentSlide.description}`;
 }
