@@ -5,7 +5,7 @@
  * To run this test, import and call testLessonConfig() from somewhere in the app
  */
 
-import { loadLessonConfig, generateLessonContext, validateLessonConfig, getFirstSlide, getNextSlideNumber } from './index';
+import { loadLessonConfig, generateCompleteLessonRulebook, validateLessonConfig, getFirstSlide, getNextSlideNumber } from './index';
 
 export async function testLessonConfig() {
   console.group('🧪 Testing Lesson Configuration System');
@@ -34,11 +34,11 @@ export async function testLessonConfig() {
     
     console.log('✅ Lesson validation passed');
     
-    // Test 3: Generate lesson context
-    console.log('📝 Generating lesson context for AI...');
-    const context = generateLessonContext(result.config);
-    console.log('✅ Context generated:', context.length, 'characters');
-    console.log('   First 200 chars:', context.substring(0, 200) + '...');
+    // Test 3: Generate complete lesson rulebook
+    console.log('📝 Generating complete lesson rulebook for AI...');
+    const rulebook = generateCompleteLessonRulebook(result.config);
+    console.log('✅ Rulebook generated:', rulebook.length, 'characters');
+    console.log('   First 200 chars:', rulebook.substring(0, 200) + '...');
     
     // Test 4: Test slide utilities
     console.log('🔧 Testing slide utilities...');

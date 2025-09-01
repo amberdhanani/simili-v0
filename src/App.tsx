@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { LiveAPIProvider } from './contexts/LiveAPIContext';
 import { useLiveAPIContext } from './contexts/LiveAPIContext';
 import { PI_SYSTEM_INSTRUCTION, piToolDeclarations } from './config/piTutor';
-import { loadLessonConfig, generateLessonContext, getFirstSlide, getSlideByNumber } from './config/lessons';
+import { loadLessonConfig, generateCompleteLessonRulebook, generateSlideDirective, getFirstSlide, getSlideByNumber } from './config/lessons';
 import { LessonConfig, LessonSlide } from './config/lessons/types';
 import { VoiceInput } from './components/VoiceInput';
 import UnifiedCanvas from './components/UnifiedCanvas';
@@ -24,7 +24,7 @@ import './App.scss';
 // Main Simili App Component
 function SimiliApp() {
   // 1. STATE HOOKS
-  const { client, setConfig, setModel, connect, disconnect, connected } = useLiveAPIContext();
+  const { client, setModel, connect, disconnect, connected } = useLiveAPIContext();
   const [canvasImageData, setCanvasImageData] = useState<string>('');
   const debouncedCanvasData = useDebounce(canvasImageData, 2000);
   const [problemImage, setProblemImage] = useState<string>('');
@@ -222,57 +222,9 @@ function SimiliApp() {
     setClearTrigger(prev => prev + 1);
   }, []);
 
-  // Lesson management callbacks
-  const updateGeminiWithLessonContext = useCallback(async (lessonConfig: LessonConfig, slide: LessonSlide, triggerVisionAfter: boolean = false) => {
-    if (!client || !connected) {
-      console.log('Cannot update Gemini - not connected');
-      return;
-    }
+  // Note: Removed updateLessonContext - now using slide directive messages instead
 
-    try {
-      // Build lesson-aware system instruction - PUT LESSON CONTEXT FIRST
-      const lessonContext = generateLessonContext(lessonConfig, slide.slide_number);
-      const fullInstruction = `${lessonContext}\n\n${PI_SYSTEM_INSTRUCTION}`;
-
-      console.log(`✅ UPDATING CONTEXT: slide ${slide.slide_number}`);
-      console.log(`🔍 FULL SYSTEM INSTRUCTION BEING SENT:`, fullInstruction);
-      
-      await setConfig({
-        systemInstruction: {
-          parts: [{ text: fullInstruction }]
-        },
-        tools: [{ functionDeclarations: piToolDeclarations }],
-        responseModalities: [Modality.AUDIO]
-      });
-      
-      // SEQUENTIAL FLOW: After context is updated, trigger vision API if requested
-      if (triggerVisionAfter && problemImage) {
-        // Vision trigger will happen via sendToVisionAPI
-      }
-    } catch (error) {
-      console.error('Error updating Gemini with lesson context:', error);
-    }
-  }, [client, connected, setConfig, problemImage]);
-
-  // Setup lesson context when lesson loads (before connection)
-  useEffect(() => {
-    if (currentLessonConfig && currentSlide) {
-      console.log('✅ LESSON CONTEXT SETUP COMPLETE - Setting config before connection');
-      // Build the lesson context and set it immediately, even if not connected yet
-      const lessonContext = generateLessonContext(currentLessonConfig, currentSlide.slide_number);
-      const fullInstruction = `${lessonContext}\n\n${PI_SYSTEM_INSTRUCTION}`;
-      
-      console.log(`🔍 SETTING CONFIG BEFORE CONNECTION:`, fullInstruction);
-      
-      setConfig({
-        systemInstruction: {
-          parts: [{ text: fullInstruction }]
-        },
-        tools: [{ functionDeclarations: piToolDeclarations }],
-        responseModalities: [Modality.AUDIO]
-      });
-    }
-  }, [currentLessonConfig, currentSlide, setConfig]);
+  // Note: Removed dynamic config setting - config is now set once at connection time
 
   const loadLesson = useCallback(async (lessonId: string) => {
     console.log(`Loading lesson: ${lessonId}`);
@@ -312,16 +264,18 @@ function SimiliApp() {
       setCurrentSlideNumber(slideNumber);
       setCurrentSlide(nextSlide);
       
-      // SEQUENTIAL FLOW: Update Gemini context first, then trigger vision API
-      if (connected && client) {
-        updateGeminiWithLessonContext(currentLessonConfig, nextSlide, true);
+      // Send slide directive message to tell Pi which slide to focus on
+      if (connected && client && currentLessonConfig) {
+        const slideDirective = generateSlideDirective(currentLessonConfig, slideNumber);
+        console.log(`🎯 SENDING SLIDE DIRECTIVE:`, slideDirective);
+        client.send({ text: slideDirective });
       } else {
-        console.warn('⚠️  Cannot update context - not connected');
+        console.warn('⚠️  Cannot send directive - not connected');
       }
     } else {
       console.error(`❌ Slide ${slideNumber} not found in lesson`);
     }
-  }, [currentLessonConfig, connected, client, updateGeminiWithLessonContext, currentSlideNumber]);
+  }, [currentLessonConfig, connected, client, currentSlideNumber]);
 
   const handleLessonEntryStart = useCallback(async () => {
     console.log('🚀 Starting lesson...');
@@ -337,13 +291,13 @@ function SimiliApp() {
         // Load lesson FIRST so we have the proper config before connecting
         if (selectedLesson) {
           const lessonData = await loadLesson(selectedLesson);
-          // Build the config directly using the returned lesson data
+          // Build the complete lesson rulebook using the returned lesson data
           if (lessonData && lessonData.config && lessonData.slide) {
-            const lessonContext = generateLessonContext(lessonData.config, lessonData.slide.slide_number);
-            const fullInstruction = `${lessonContext}\n\n${PI_SYSTEM_INSTRUCTION}`;
-            console.log(`🔧 CONNECTING WITH CONFIG:`, fullInstruction);
+            const completeRulebook = generateCompleteLessonRulebook(lessonData.config);
+            const fullInstruction = `${completeRulebook}\n\n${PI_SYSTEM_INSTRUCTION}`;
+            console.log(`🔧 CONNECTING WITH COMPLETE LESSON RULEBOOK:`, fullInstruction);
             
-            const connectConfig = {
+            const finalConfig = {
               systemInstruction: {
                 parts: [{ text: fullInstruction }]
               },
@@ -351,10 +305,8 @@ function SimiliApp() {
               responseModalities: [Modality.AUDIO]
             };
             
-            // Add a small delay to ensure any previous connection is fully closed
-            await new Promise(resolve => setTimeout(resolve, 500));
-            // Connect directly with the config - no need to set state first
-            await connect(connectConfig);
+            // Connect once with complete lesson rulebook - no more config changes during session
+            await connect(finalConfig);
           }
         } else {
           await connectWithRetry();
@@ -381,7 +333,7 @@ function SimiliApp() {
       console.log('Permission not granted, showing permission modal...');
       setShowVoicePermission(true);
     }
-  }, [checkMicrophonePermission, connectWithRetry, selectedLesson, loadLesson]);
+  }, [checkMicrophonePermission, connectWithRetry, selectedLesson, loadLesson, connect]);
 
   // 4. EFFECT HOOKS
   useEffect(() => {

@@ -108,7 +108,7 @@ export const toolImplementations = {
       window.dispatchEvent(new CustomEvent('celebrate-mistake', { detail: step }));
     }
     
-    return { success: true, stepId: step.id };
+    return { result: "ok" };
   },
   
   flag_misconception: async (params: any) => {
@@ -136,7 +136,7 @@ export const toolImplementations = {
       } 
     }));
     
-    return { success: true, misconceptionId: misconception.id };
+    return { result: "ok" };
   },
   
   suggest_hint: async (params: any) => {
@@ -152,11 +152,11 @@ export const toolImplementations = {
         }
       }));
       
-      return { success: true, hintId };
+      return { result: "ok" };
     }
     
     // Other hints are just verbal from Pi
-    return { success: true, delivered: 'verbally' };
+    return { result: "ok" };
   },
   
   celebrate_exploration: async (params: any) => {
@@ -179,7 +179,7 @@ export const toolImplementations = {
       animation: params.animation
     });
     
-    return { success: true, celebrationId };
+    return { result: "ok" };
   },
   
   annotate_canvas: async (params: any) => {
@@ -197,7 +197,7 @@ export const toolImplementations = {
     // Trigger canvas annotation
     window.dispatchEvent(new CustomEvent('canvas-annotation', { detail: annotation }));
     
-    return { success: true, annotationId: annotation.id };
+    return { result: "ok" };
   },
   
   advance_slide: async (params: any) => {
@@ -209,26 +209,17 @@ export const toolImplementations = {
     // Validate slide numbers first
     if (currentSlide === undefined || currentSlide === null || nextSlide === undefined || nextSlide === null || !masteryEvidence) {
       console.error('❌ Missing required parameters for advance_slide');
-      return {
-        success: false,
-        error: 'Missing required parameters: current_slide, next_slide, and mastery_evidence are required'
-      };
+      return { result: "error: missing required parameters" };
     }
 
     if (currentSlide < 0 || nextSlide < 0) {
       console.error('❌ Invalid slide numbers - slides must be non-negative integers');
-      return {
-        success: false,
-        error: `Invalid slide numbers: current_slide=${currentSlide}, next_slide=${nextSlide}. Slides must be non-negative integers starting from 0.`
-      };
+      return { result: "error: invalid slide numbers" };
     }
 
     if (nextSlide !== currentSlide + 1) {
       console.error('❌ Invalid slide progression - slides must advance sequentially');
-      return {
-        success: false,
-        error: `Invalid slide progression: trying to advance from ${currentSlide} to ${nextSlide}. Slides must advance sequentially (${currentSlide} → ${currentSlide + 1}).`
-      };
+      return { result: "error: invalid slide progression" };
     }
     
     // Validate advancement criteria
@@ -285,18 +276,8 @@ export const toolImplementations = {
       }
     }));
     
-    // Success response to AI (always succeeds, but with validation feedback)
-    return { 
-      success: true, 
-      advancementId: advancement.id,
-      message: `Advanced from slide ${currentSlide} to slide ${nextSlide}`,
-      nextSlide,
-      validation: {
-        confidence: validation.confidence,
-        evidenceStrength: validation.evidence.length,
-        recommendedAction: validation.shouldAdvance ? 'proceed' : 'collect_more_evidence'
-      }
-    };
+    // Success response to AI (simple format per Gemini Live API docs)
+    return { result: "ok" };
   }
 };
 
@@ -306,8 +287,8 @@ export async function handleToolCall(functionCall: FunctionCall) {
   
   if (!name) {
     return {
-      response: null,
-      error: 'Function name is missing'
+      response: { result: "error: function name missing" },
+      error: null
     };
   }
   
@@ -321,14 +302,14 @@ export async function handleToolCall(functionCall: FunctionCall) {
     } catch (error) {
       console.error(`Error in tool ${name}:`, error);
       return {
-        response: null,
-        error: error instanceof Error ? error.message : 'Unknown error'
+        response: { result: "error: tool execution failed" },
+        error: null
       };
     }
   }
   
   return {
-    response: null,
-    error: `Unknown tool: ${name}`
+    response: { result: "error: unknown tool" },
+    error: null
   };
 }

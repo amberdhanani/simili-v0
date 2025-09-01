@@ -121,7 +121,13 @@ export function useLiveAPI(options: LiveClientOptions): UseLiveAPIResults {
     if (!actualConfig.systemInstruction || !actualConfig.tools) {
       console.warn('Config may be incomplete:', actualConfig);
     }
-    client.disconnect();
+    
+    // Only disconnect if not already connected - maintain session continuity
+    if (client.status === "connected") {
+      console.log('Already connected, maintaining session');
+      return;
+    }
+    
     console.log('About to call client.connect...');
     await client.connect(model, actualConfig);
     console.log('client.connect completed');

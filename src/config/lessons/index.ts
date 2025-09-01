@@ -76,42 +76,62 @@ export async function loadLessonConfig(lessonId: string): Promise<LessonLoadResu
 }
 
 /**
- * Generate lesson-specific context to append to Pi's system instruction
- * This provides the AI with detailed information about the current lesson structure
+ * Generate complete lesson rulebook for Pi's system instruction
+ * This provides the AI with the ENTIRE lesson structure upfront
  * @param lessonConfig - The lesson configuration
- * @param currentSlideNumber - The currently active slide number (optional)
- * @returns string - Formatted lesson context for AI system instruction
+ * @returns string - Complete lesson rulebook for AI system instruction
  */
-export function generateLessonContext(lessonConfig: LessonConfig, currentSlideNumber?: number): string {
-  const { slides } = lessonConfig;
-  const currentSlide = slides.find(s => s.slide_number === currentSlideNumber);
+export function generateCompleteLessonRulebook(lessonConfig: LessonConfig): string {
+  const { slides, overview } = lessonConfig;
   
-  if (!currentSlide) return "Starting lesson...";
+  let rulebook = `You are Pi, a friendly and encouraging math tutor. Your goal is to guide the student through the following lesson plan, one slide at a time.
+
+LESSON GOAL: ${overview.lesson_goals}
+
+IMPORTANT RULES:
+1. Do not move to the next slide until you call the advance_slide tool
+2. You will be told which slide you are currently on via SYSTEM_NOTE messages
+3. Follow the exact eliciting_questions for each slide
+4. Wait for the advancement criteria to be met before calling advance_slide
+5. When you see images, describe what you observe before asking questions
+
+COMPLETE LESSON PLAN:
+
+`;
+
+  slides.forEach(slide => {
+    rulebook += `SLIDE ${slide.slide_number}: ${slide.name}
+Description: ${slide.description}
+Eliciting Questions: "${slide.ai_focus.eliciting_questions}"
+Advancement Criteria: ${slide.advance_to_next_slide_criteria}
+${slide.ai_focus.guidance_prompts && Array.isArray(slide.ai_focus.guidance_prompts) ? `Guidance Prompts: ${slide.ai_focus.guidance_prompts.map((p: any) => `If ${p.condition}: "${p.prompt_text}"`).join(', ')}` : ''}
+
+`;
+  });
+
+  rulebook += `
+You will start on slide 0. Begin by following the instructions for slide 0.`;
+
+  console.log('🎯 COMPLETE LESSON RULEBOOK GENERATED:', {
+    slideCount: slides.length,
+    lessonId: lessonConfig.lessonId
+  });
+
+  return rulebook;
+}
+
+/**
+ * Generate slide-specific directive message to send after advance_slide tool calls
+ * @param lessonConfig - The lesson configuration
+ * @param slideNumber - The slide number to direct Pi to
+ * @returns string - Directive message for Pi
+ */
+export function generateSlideDirective(lessonConfig: LessonConfig, slideNumber: number): string {
+  const slide = lessonConfig.slides.find(s => s.slide_number === slideNumber);
   
-  if (currentSlide.slide_number === 0) {
-    console.log('🎯 SLIDE 0 CONTEXT PROVIDED TO GEMINI:', {
-      currentSlide: currentSlide.slide_number,
-      nextSlide: currentSlide.slide_number + 1,
-      criteria: currentSlide.advance_to_next_slide_criteria
-    });
-    
-    return `FIRST RESPONSE: Say exactly "${currentSlide.ai_focus.eliciting_questions}" and nothing else.
-
-THEN: Wait for student to say yes/ready/let's go.
-
-WHEN student shows readiness: use the advance_slide TOOL FUNCTION with parameters current_slide=0, next_slide=1, mastery_evidence="Student expressed readiness"`;
-  }
+  if (!slide) return `SYSTEM_NOTE: Slide ${slideNumber} not found.`;
   
-  // For other slides, similar simple format
-  return `SLIDE ${currentSlide.slide_number} - ${currentSlide.name}:
-
-Ask: "${currentSlide.ai_focus.eliciting_questions || 'Engage with student'}"
-
-Wait for student to: ${currentSlide.advance_to_next_slide_criteria}
-
-When criteria met → use the advance_slide TOOL FUNCTION with parameters current_slide=${currentSlide.slide_number}, next_slide=${currentSlide.slide_number + 1}, mastery_evidence="[describe what student said/did]"
-
-Focus: ${currentSlide.description}`;
+  return `SYSTEM_NOTE: You are now on slide ${slideNumber}. Please deliver the eliciting_questions for slide ${slideNumber}: "${slide.ai_focus.eliciting_questions}"`;
 }
 
 /**
