@@ -25,6 +25,31 @@ npm run test
 REACT_APP_GEMINI_API_KEY=your_api_key_here
 ```
 
+## Development Workflow
+
+### Quality Assurance
+- **ALWAYS run `npm run build` after making significant edits** to check for TypeScript/ESLint errors
+- Build must pass before commits to ensure code quality
+- Fix all warnings and errors immediately
+
+### Decision Making Protocol
+- **CONSULT WITH USER before making significant architectural decisions**
+- This includes:
+  - Removing or significantly changing core functionality
+  - Modifying system prompts or AI behavior patterns
+  - Changing data flow or API integration approaches
+  - Deleting substantial code sections
+- Present options and get approval before implementing major changes
+
+### Race Condition Best Practices
+- **NEVER use setTimeout/delays to fix race conditions** - this creates unreliable, timing-dependent code
+- **Production apps require proper sequential flow control**:
+  - Use async/await for proper sequencing
+  - Implement event-driven patterns with acknowledgments
+  - Create explicit state machines for complex flows
+- **Identify root causes**: Race conditions indicate architectural issues, not timing problems
+- **Fix the flow, not the timing**: Ensure operations complete in proper sequence rather than guessing at delays
+
 ## Architecture Overview
 
 ### Core Flow

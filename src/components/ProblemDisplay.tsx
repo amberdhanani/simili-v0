@@ -1,73 +1,35 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
 import './ProblemDisplay.scss';
 import { SketchyButton } from './ui/SketchyButton';
-import { VisualProblem, getStartingProblem, getNextProblem } from '../data/adaptiveProblems';
+import { VisualProblem, getNextProblem } from '../data/adaptiveProblems';
+import { LessonSlide } from '../config/lessons/types';
 
 interface ProblemDisplayProps {
   onImageUpload: (imageData: string) => void;
   lessonId?: string;
   onProblemChange?: (problem: VisualProblem) => void;
+  // New lesson slide props
+  currentSlide?: LessonSlide | null;
+  slideNumber?: number;
+  isLessonLoading?: boolean;
 }
 
-const ProblemDisplay: React.FC<ProblemDisplayProps> = ({ onImageUpload, lessonId, onProblemChange }) => {
+const ProblemDisplay: React.FC<ProblemDisplayProps> = ({ 
+  onImageUpload, 
+  lessonId, 
+  onProblemChange,
+  currentSlide,
+  slideNumber,
+  isLessonLoading
+}) => {
+  // 1. STATE HOOKS
   const [problemImage, setProblemImage] = useState<string | null>(null);
   const [currentProblem, setCurrentProblem] = useState<VisualProblem | null>(null);
   const [attemptCount, setAttemptCount] = useState(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (lessonId) {
-      const problem = getStartingProblem(lessonId);
-      if (problem) {
-        setCurrentProblem(problem);
-        setAttemptCount(0);
-        createProblemImage(problem);
-        if (onProblemChange) {
-          onProblemChange(problem);
-        }
-      }
-    }
-  }, [lessonId, onProblemChange]);
-
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const imageData = event.target?.result as string;
-      setProblemImage(imageData);
-      onImageUpload(imageData);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    
-    const file = e.dataTransfer.files[0];
-    if (file && file.type.startsWith('image/')) {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const imageData = event.target?.result as string;
-        setProblemImage(imageData);
-        onImageUpload(imageData);
-      };
-      reader.readAsDataURL(file);
-    }
-  };
-
-  const handleDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-  };
-
-  const triggerFileSelect = () => {
-    fileInputRef.current?.click();
-  };
-
-  const createProblemImage = (problem: VisualProblem) => {
+  // 2. MEMOIZED CALLBACKS
+  const createProblemImage = useCallback((problem: VisualProblem) => {
     const canvas = document.createElement('canvas');
     canvas.width = 400;
     canvas.height = 300;
@@ -90,9 +52,141 @@ const ProblemDisplay: React.FC<ProblemDisplayProps> = ({ onImageUpload, lessonId
     const imageData = canvas.toDataURL();
     setProblemImage(imageData);
     onImageUpload(imageData);
-  };
+  }, [onImageUpload]);
 
-  const loadNextProblem = (wasSuccessful: boolean = true) => {
+  const createFallbackImage = useCallback((slide: LessonSlide) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 400;
+    canvas.height = 300;
+    const ctx = canvas.getContext('2d');
+    
+    if (!ctx) return;
+
+    // White background
+    ctx.fillStyle = '#FFFEF7';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Slide title
+    ctx.font = 'bold 24px Arial';
+    ctx.fillStyle = '#2D3748';
+    ctx.textAlign = 'center';
+    ctx.fillText(`Slide ${slide.slide_number}`, canvas.width / 2, 40);
+
+    // Slide name
+    ctx.font = '18px Arial';
+    ctx.fillStyle = '#4A5568';
+    ctx.fillText(slide.name, canvas.width / 2, 70);
+
+    // Description (wrapped text)
+    ctx.font = '16px Arial';
+    ctx.fillStyle = '#2D3748';
+    const words = slide.description.split(' ');
+    const lines = [];
+    let currentLine = words[0];
+    const maxWidth = 350;
+
+    for (let i = 1; i < words.length; i++) {
+      const word = words[i];
+      const width = ctx.measureText(currentLine + ' ' + word).width;
+      if (width < maxWidth) {
+        currentLine += ' ' + word;
+      } else {
+        lines.push(currentLine);
+        currentLine = word;
+      }
+    }
+    lines.push(currentLine);
+
+    // Draw wrapped text
+    lines.forEach((line, index) => {
+      ctx.fillText(line, canvas.width / 2, 110 + (index * 25));
+    });
+
+    // Note about missing image
+    if (slide.image_path) {
+      ctx.font = '12px Arial';
+      ctx.fillStyle = '#E53E3E';
+      ctx.fillText(`Image not available: ${slide.image_path}`, canvas.width / 2, 270);
+    }
+
+    // Convert to image
+    const imageData = canvas.toDataURL();
+    setProblemImage(imageData);
+    onImageUpload(imageData);
+  }, [onImageUpload]);
+
+  const createSlideImage = useCallback(async (slide: LessonSlide) => {
+    if (slide.image_path) {
+      console.log(`Loading slide image: ${slide.image_path}`);
+      // Load the actual slide image directly
+      try {
+        const response = await fetch(slide.image_path);
+        if (response.ok) {
+          const blob = await response.blob();
+          const reader = new FileReader();
+          reader.onload = () => {
+            const imageData = reader.result as string;
+            console.log(`✅ Image loaded successfully: ${slide.image_path}`);
+            setProblemImage(imageData);
+            onImageUpload(imageData);
+          };
+          reader.onerror = (error) => {
+            console.error(`FileReader error for ${slide.image_path}:`, error);
+            createFallbackImage(slide);
+          };
+          reader.readAsDataURL(blob);
+          return; // Exit early if we successfully loaded the image
+        } else {
+          console.error(`Failed to fetch image: ${response.status} for ${slide.image_path}`);
+        }
+      } catch (error) {
+        console.error(`Failed to load slide image ${slide.image_path}:`, error);
+      }
+    }
+
+    // Fallback if no image_path or loading failed
+    createFallbackImage(slide);
+  }, [onImageUpload, createFallbackImage]);
+
+  const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const imageData = event.target?.result as string;
+      setProblemImage(imageData);
+      onImageUpload(imageData);
+    };
+    reader.readAsDataURL(file);
+  }, [onImageUpload]);
+
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const imageData = event.target?.result as string;
+        setProblemImage(imageData);
+        onImageUpload(imageData);
+      };
+      reader.readAsDataURL(file);
+    }
+  }, [onImageUpload]);
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+  }, []);
+
+  const triggerFileSelect = useCallback(() => {
+    fileInputRef.current?.click();
+  }, []);
+
+  const loadNextProblem = useCallback((wasSuccessful: boolean = true) => {
     if (currentProblem) {
       const nextProblem = getNextProblem(currentProblem.id, wasSuccessful, attemptCount);
       if (nextProblem) {
@@ -104,8 +198,26 @@ const ProblemDisplay: React.FC<ProblemDisplayProps> = ({ onImageUpload, lessonId
         }
       }
     }
-  };
+  }, [currentProblem, attemptCount, createProblemImage, onProblemChange]);
 
+  // 3. EFFECT HOOKS
+  useEffect(() => {
+    // Only two states now: slide ready or lesson loading
+    if (currentSlide) {
+      // State 1: We have a lesson slide ready to display
+      // Displaying slide ${currentSlide.slide_number}: ${currentSlide.name}
+      createSlideImage(currentSlide).catch(error => {
+        console.error('Error in createSlideImage:', error);
+      });
+    } else if (isLessonLoading) {
+      // State 2: Lesson is loading, wait
+      console.log('Lesson is loading, waiting...');
+      // Don't do anything - wait for the lesson to load
+    }
+    // REMOVED: No more fallback to legacy system - only use lesson slides
+  }, [currentSlide, isLessonLoading, createSlideImage]);
+
+  // 4. RETURN STATEMENT
   return (
     <div className="problem-display">
       {!problemImage ? (

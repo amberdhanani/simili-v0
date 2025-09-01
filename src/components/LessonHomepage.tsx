@@ -21,12 +21,12 @@ const LessonHomepage: React.FC<LessonHomepageProps> = ({ onLessonSelect }) => {
     {
       id: 'intro-fractions',
       title: 'Parts & Wholes',
-      subtitle: 'Share pizza like a pro! 🍕',
+      subtitle: 'Discover patterns in everyday things! 🔍',
       grade: 'Grade 3',
       unit: 'Unit 5',
-      image: '🍕',
+      image: '🧩',
       active: true,
-      description: 'Pizza time! Learn by playing with yummy treats!'
+      description: 'Explore fractions through candy bars, buildings, and cakes!'
     },
     {
       id: 'equivalent-fractions',

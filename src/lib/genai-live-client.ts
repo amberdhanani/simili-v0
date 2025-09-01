@@ -190,12 +190,24 @@ export class GenAILiveClient extends EventEmitter<LiveClientEventTypes> {
   }
 
   protected async onmessage(message: LiveServerMessage) {
+    // Only log non-audio messages to avoid console spam
+    if (!message.serverContent?.modelTurn?.parts?.some(p => p.inlineData?.mimeType?.startsWith("audio/pcm"))) {
+      console.log('🤖 RECEIVED FROM GEMINI:', JSON.stringify(message, null, 2));
+    }
+    
     if (message.setupComplete) {
       this.log("server.send", "setupComplete");
       this.emit("setupcomplete");
       return;
     }
     if (message.toolCall) {
+      console.log('🔧 TOOL CALL RECEIVED:', {
+        functionCalls: message.toolCall.functionCalls?.map(fc => ({
+          name: fc.name,
+          args: fc.args,
+          id: fc.id
+        }))
+      });
       this.log("server.toolCall", message);
       this.emit("toolcall", message.toolCall);
       return;
@@ -217,6 +229,13 @@ export class GenAILiveClient extends EventEmitter<LiveClientEventTypes> {
       }
       if ("turnComplete" in serverContent) {
         this.log("server.content", "turnComplete");
+        // Log when Pi completes a turn without tool calls
+        if (message.usageMetadata) {
+          const responseTokens = message.usageMetadata.responseTokenCount || 0;
+          if (responseTokens > 0 && responseTokens < 50) {
+            console.log('⚠️  PI RESPONDED WITHOUT TOOL CALL - tokens:', responseTokens);
+          }
+        }
         this.emit("turncomplete");
       }
 
@@ -231,7 +250,14 @@ export class GenAILiveClient extends EventEmitter<LiveClientEventTypes> {
 
         // strip the audio parts out of the modelTurn
         const otherParts = difference(parts, audioParts);
-        // console.log("otherParts", otherParts);
+        
+        // Log non-audio parts to see what Pi is "thinking"
+        if (otherParts.length > 0) {
+          const textParts = otherParts.filter(p => p.text && p.text.trim());
+          if (textParts.length > 0) {
+            console.log('💭 PI TEXT RESPONSE:', textParts.map(p => p.text).join(' '));
+          }
+        }
 
         base64s.forEach((b64) => {
           if (b64) {
@@ -303,6 +329,10 @@ export class GenAILiveClient extends EventEmitter<LiveClientEventTypes> {
    * send normal content parts such as { text }
    */
   send(parts: Part | Part[], turnComplete: boolean = true) {
+    console.log('📤 SENDING TEXT TO GEMINI:', {
+      parts: Array.isArray(parts) ? parts : [parts],
+      turnComplete,
+    });
     this.session?.sendClientContent({ turns: parts, turnComplete });
     this.log(`client.send`, {
       turns: Array.isArray(parts) ? parts : [parts],
